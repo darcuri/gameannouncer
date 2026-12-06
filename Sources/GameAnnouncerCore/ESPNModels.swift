@@ -38,21 +38,42 @@ public struct ESPNCompetition: Decodable, Sendable {
             public let abbreviation: String
             public let location: String?
             public let name: String?
+            /// Hex without "#": "00338d".
+            public let color: String?
+            public let alternateColor: String?
+        }
+        public struct Record: Decodable, Sendable {
+            public let type: String?     // "total", "home", "road"
+            public let summary: String?  // "5-1"
         }
         public let id: String
         public let homeAway: String
         public let score: String?
         public let team: Team
+        public let records: [Record]?
     }
     public struct Situation: Decodable, Sendable {
+        public struct LastPlay: Decodable, Sendable {
+            public struct Kind: Decodable, Sendable { public let text: String? }
+            public let text: String?  // often with a leading space
+            public let type: Kind?
+        }
         public let possession: String?
         public let isRedZone: Bool?
         /// -1 between plays that aren't downs: extra-point tries and kickoffs.
         public let down: Int?
-        public let downDistanceText: String?
+        public let downDistanceText: String?       // "2nd & Goal at MIA 5"
+        public let shortDownDistanceText: String?  // "2nd & Goal"
+        /// Yards from the home team's goal line, 0–100.
+        public let yardLine: Int?
+        public let distance: Int?
+        public let possessionText: String?         // "MIA 5", or "50" at midfield
+        public let lastPlay: LastPlay?
     }
+    public struct Broadcast: Decodable, Sendable { public let names: [String]? }
     public let competitors: [Competitor]
     public let situation: Situation?
+    public let broadcasts: [Broadcast]?
 }
 
 public struct ESPNSummary: Decodable, Sendable {
@@ -171,7 +192,11 @@ extension ESPNEvent {
                 team: NFLTeam(espn: c.team.abbreviation),
                 location: c.team.location ?? c.team.abbreviation,
                 nickname: c.team.name ?? c.team.abbreviation,
-                score: Int(c.score ?? "") ?? 0
+                score: Int(c.score ?? "") ?? 0,
+                abbreviation: c.team.abbreviation,
+                colorHex: c.team.color,
+                alternateColorHex: c.team.alternateColor,
+                record: c.records?.first { $0.type == "total" }?.summary
             )
         }
 
@@ -192,7 +217,17 @@ extension ESPNEvent {
             possessionESPNID: situation?.possession,
             inRedZone: situation?.isRedZone ?? false,
             isLiveDown: (situation?.down ?? 0) >= 1,
-            kickoff: date.flatMap(Self.parseDate)
+            kickoff: date.flatMap(Self.parseDate),
+            field: situation.flatMap { s in
+                s.yardLine.map { yardLine in
+                    FieldSituation(
+                        yardLine: yardLine, down: s.down, distance: s.distance,
+                        downDistanceText: s.downDistanceText, possessionText: s.possessionText,
+                        lastPlayText: s.lastPlay?.text?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    )
+                }
+            },
+            broadcast: competition.broadcasts?.flatMap { $0.names ?? [] }.first
         )
     }
 

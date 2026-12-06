@@ -238,6 +238,10 @@ private struct PlayerTable: View {
                         }
                         .font(.caption)
                         BreakdownText(lines: session.breakdowns[score.id].filter { $0.points != 0 })
+                        if let game, game.phase == .live, game.field != nil {
+                            FieldStripView(game: game, style: .compact)
+                                .padding(.top, 3)
+                        }
                     }
                     Spacer(minLength: 8)
                     Text(score.score, format: .number.precision(.fractionLength(2)))
