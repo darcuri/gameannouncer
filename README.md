@@ -107,6 +107,7 @@ for f in /tmp/shots/*.png; do sips -Z 1600 "$f" --out "docs/screenshots/$(basena
 
 - **MyFantasyLeague's [public API](https://api.myfantasyleague.com/2026/api_info):** league, rosters, players (including jersey numbers and ESPN IDs), injury designations and live fantasy scoring.
 - **ESPN's public scoreboard and game summary endpoints:** NFL game state, play-by-play and live injury lists. These are undocumented and may change without notice.
+- **ESPN's team rosters** (`site.api.espn.com/apis/site/v2/sports/football/nfl/teams/{team}/roster`), for jersey numbers, which are more current than MFL's. Also undocumented and unofficial.
 - **ESPN's player news feed** (`site.api.espn.com/apis/fantasy/v2/games/ffl/news/players`), for the news popover. Also undocumented and unofficial.
 
 ## Privacy

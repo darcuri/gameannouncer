@@ -107,6 +107,9 @@ final class LiveSession {
     private var injuriesFetched: Date?
     private var newsCache: [String: (fetched: Date, items: [PlayerNewsItem])] = [:]
     private var names: PlayerNames?
+    private var jerseys = JerseyOverrides()
+    private var jerseysFetched: Date?
+    private var jerseyTask: Task<Void, Never>?
     private var mfl: MFLClient?
     private let espn = ESPNClient(userAgent: LiveSession.userAgent)
     private var loop: Task<Void, Never>?
@@ -147,6 +150,9 @@ final class LiveSession {
     func restart() {
         loop?.cancel()
         pause?.cancel()
+        jerseyTask?.cancel()
+        jerseyTask = nil
+        jerseysFetched = nil
         loop = nil
         differ = EventDiffer()
         injuries = InjuryTracker()
@@ -179,7 +185,7 @@ final class LiveSession {
             league = try JSONDecoder().decode(FantasyLeague.self, from: try await client.league())
             statusMessage = "Loading players…"
             let db = try await loadPlayers(client: client, year: year)
-            players = db
+            players = db.applying(jerseys)
             names = PlayerNames(db)
             errorMessage = nil
         } catch {
@@ -248,6 +254,7 @@ final class LiveSession {
         do {
             let live = try JSONDecoder().decode(LiveScoring.self, from: try await mfl.liveScoring(week: week))
             liveScoring = live
+            refreshJerseysIfNeeded(live: live, now: now)
             if let franchiseID, let players {
                 context = FantasyContext(franchiseID: franchiseID, liveScoring: live, players: players)
             }
@@ -305,6 +312,47 @@ final class LiveSession {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try? data.write(to: file)
         return try JSONDecoder().decode(PlayerDatabase.self, from: data)
+    }
+
+    // MARK: Jersey numbers
+
+    /// MFL's jersey numbers are often stale or missing, so prefer ESPN's team rosters. One
+    /// low-priority fetch per NFL team with a rostered player, at most daily, never in demo mode.
+    private func refreshJerseysIfNeeded(live: LiveScoring, now: Date) {
+        guard !Self.isDemo, jerseyTask == nil, let players else { return }
+        if let jerseysFetched, now.timeIntervalSince(jerseysFetched) < 86_400 { return }
+        let rostered = Set(live.matchups.flatMap(\.franchises).flatMap(\.players).map(\.id))
+        let teams = Set(rostered.compactMap { players.players[$0]?.team.espnAbbreviation }).sorted()
+        guard !teams.isEmpty else { return }
+        let espn = self.espn
+        jerseyTask = Task(priority: .background) { [weak self] in
+            var fetched = JerseyOverrides()
+            var complete = true
+            for team in teams {
+                if Task.isCancelled { return }
+                if let data = try? await espn.roster(teamAbbreviation: team),
+                   let overrides = try? JerseyOverrides(rosterJSON: data) {
+                    fetched.merge(overrides)
+                } else {
+                    complete = false
+                }
+            }
+            self?.applyJerseys(fetched, complete: complete)
+        }
+    }
+
+    private func applyJerseys(_ fetched: JerseyOverrides, complete: Bool) {
+        jerseyTask = nil
+        // After a partial failure keep what we got and try again on a later refresh.
+        if complete { jerseysFetched = .now }
+        guard !fetched.isEmpty else { return }
+        jerseys.merge(fetched)
+        guard let current = players else { return }
+        let updated = current.applying(jerseys)
+        players = updated
+        if let franchiseID, let liveScoring {
+            context = FantasyContext(franchiseID: franchiseID, liveScoring: liveScoring, players: updated)
+        }
     }
 
     // MARK: Lookups for views

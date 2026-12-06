@@ -20,6 +20,12 @@ public struct ESPNClient: Sendable {
         ]))
     }
 
+    /// One team's roster, with ESPN athlete IDs and jersey numbers, for `JerseyOverrides`.
+    /// `teamAbbreviation` is ESPN's ("GB"), see `NFLTeam.espnAbbreviation`.
+    public func roster(teamAbbreviation: String) async throws -> Data {
+        try await http.get(Self.base.appending(path: "teams").appending(path: teamAbbreviation.lowercased()).appending(path: "roster"))
+    }
+
     public func summary(eventID: String) async throws -> Data {
         try await http.get(Self.base.appending(path: "summary").appending(queryItems: [.init(name: "event", value: eventID)]))
     }
