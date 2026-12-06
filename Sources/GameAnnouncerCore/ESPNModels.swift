@@ -168,6 +168,7 @@ public struct ESPNPlay: Decodable, Sendable {
     public let isTurnover: Bool?
     public let wallclock: String?
     public let start: Spot?
+    public let statYardage: Int?
 
     var sequence: Int { Int(sequenceNumber ?? "") ?? Int(id.suffix(6)) ?? 0 }
 
@@ -183,7 +184,9 @@ public struct ESPNPlay: Decodable, Sendable {
             clock: clock?.displayValue ?? "",
             offenseTeamID: start?.team?.id,
             isTurnover: isTurnover ?? false,
-            wallclock: wallclock.flatMap { try? Date($0, strategy: .iso8601) }
+            wallclock: wallclock.flatMap { try? Date($0, strategy: .iso8601) },
+            rawText: summaryText == nil ? nil : text,
+            statYardage: statYardage
         )
     }
 }
