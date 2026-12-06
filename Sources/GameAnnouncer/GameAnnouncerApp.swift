@@ -27,7 +27,9 @@ struct GameAnnouncerApp: App {
             NSApplication.shared.applicationIconImage = AppIcon.image()
         }
         Snapshots.applyAppearance()
-        _session = State(initialValue: LiveSession())
+        let session = LiveSession()
+        session.theme.apply()
+        _session = State(initialValue: session)
     }
 
     /// GameAnnouncer.app keeps its settings under its bundle ID, while `swift run` builds use the
@@ -39,7 +41,7 @@ struct GameAnnouncerApp: App {
               unbundled.string(forKey: "leagueID") != nil
         else { return }
         for key in ["leagueID", "franchiseID", "scope", "muted", "mutedCategories", "voice", "showJerseyNumbers",
-                    "showHeadshots", "persona", "speechRate", "speechPitch", "showTicker"] {
+                    "showHeadshots", "persona", "speechRate", "speechPitch", "showTicker", "theme", "stingerSound", "stingerPolicy", "keepDisplayAwake"] {
             if let value = unbundled.object(forKey: key) { defaults.set(value, forKey: key) }
         }
     }
@@ -48,8 +50,13 @@ struct GameAnnouncerApp: App {
         WindowGroup("GameAnnouncer") {
             RootView()
                 .environment(session)
+                .environment(\.midnight, session.theme.isMidnight)
+                .themedWindowBackground()
                 .frame(minWidth: 960, minHeight: 620)
                 .onAppear { NSApplication.shared.activate() }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                    session.endKeepAwake()
+                }
         }
         .commands {
             CommandGroup(after: .toolbar) {
@@ -57,6 +64,7 @@ struct GameAnnouncerApp: App {
                     .keyboardShortcut("r")
                 Toggle("Mute Announcements", isOn: $session.muted)
                     .keyboardShortcut("m", modifiers: [.command, .shift])
+                Toggle("Keep Display Awake While Live", isOn: $session.keepDisplayAwake)
                 Toggle("Show Live Calls", isOn: $session.showTicker)
                     .keyboardShortcut("t", modifiers: [.command, .option])
             }

@@ -19,11 +19,18 @@ enum Snapshots {
         }
     }
 
+    /// True when `-snapshotAppearance light|dark` is forcing the appearance.
+    static var overridesAppearance: Bool {
+        ["light", "dark"].contains(UserDefaults.standard.string(forKey: "snapshotAppearance"))
+    }
+
     static func runIfRequested(_ session: LiveSession, openSettings: () -> Void) async {
         guard let dir = UserDefaults.standard.string(forKey: "snapshotDir") else { return }
         let folder = URL(filePath: dir)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // `-theme midnight` (or any theme) names the files after the theme.
         let appearance = UserDefaults.standard.string(forKey: "snapshotAppearance")
+            ?? UserDefaults.standard.string(forKey: "theme")
             ?? (NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? "dark" : "light")
 
         while session.lastUpdate == nil {
@@ -45,10 +52,20 @@ enum Snapshots {
         if UserDefaults.standard.bool(forKey: "snapshotSettings") {
             openSettings()
             try? await Task.sleep(for: .seconds(1.5))
-            if let settings = NSApp.windows.first(where: { $0.isVisible && $0 !== window }) {
-                capture(settings, to: folder.appending(path: "settings-\(appearance).png"))
-            } else {
-                print("no Settings window to capture")
+            // Each pane to settings-<pane>-<appearance>.png; the first also to settings-<appearance>.png.
+            for pane in SettingsPane.allCases {
+                SettingsNavigation.shared.pane = pane
+                try? await Task.sleep(for: .seconds(1.2))
+                guard let settings = NSApp.windows.first(where: { $0.isVisible && $0 !== window }) else {
+                    print("no Settings window to capture")
+                    break
+                }
+                let file = folder.appending(path: "settings-\(pane.rawValue)-\(appearance).png")
+                capture(settings, to: file)
+                if pane == SettingsPane.allCases[0] {
+                    try? FileManager.default.removeItem(at: folder.appending(path: "settings-\(appearance).png"))
+                    try? FileManager.default.copyItem(at: file, to: folder.appending(path: "settings-\(appearance).png"))
+                }
             }
         }
         NSApp.terminate(nil)

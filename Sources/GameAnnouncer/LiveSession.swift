@@ -95,6 +95,30 @@ final class LiveSession {
         didSet { Self.save(showTicker, "showTicker") }
     }
 
+    /// The sound played before a call, and which calls get it.
+    var stingerSound = StingerSound(rawValue: UserDefaults.standard.string(forKey: "stingerSound") ?? "") ?? .off {
+        didSet { Self.save(stingerSound.rawValue, "stingerSound") }
+    }
+    var stingerPolicy = StingerPolicy(rawValue: UserDefaults.standard.string(forKey: "stingerPolicy") ?? "") ?? .bigPlays {
+        didSet { Self.save(stingerPolicy.rawValue, "stingerPolicy") }
+    }
+
+    /// Keeps the display from sleeping while at least one game is live or at halftime.
+    var keepDisplayAwake = UserDefaults.standard.bool(forKey: "keepDisplayAwake") {
+        didSet {
+            Self.save(keepDisplayAwake, "keepDisplayAwake")
+            updateKeepAwake()
+        }
+    }
+
+    /// Appearance: Automatic, Light, Dark, the high-contrast pair, or Midnight.
+    var theme = AppTheme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .automatic {
+        didSet {
+            Self.save(theme.rawValue, "theme")
+            theme.apply()
+        }
+    }
+
     private static func save(_ value: Any?, _ key: String) {
         guard !isDemo else { return }
         UserDefaults.standard.set(value, forKey: key)
@@ -138,6 +162,8 @@ final class LiveSession {
     private(set) var refreshInterval: TimeInterval = 30
     private(set) var statusMessage = "Starting…"
     private(set) var errorMessage: String?
+    /// How the ESPN and MFL feeds have been doing, for the status bar.
+    private(set) var feedHealth = isDemo ? FeedHealth.demo : FeedHealth()
     /// The latest big play in scope. Shown even when muted, since mute only stops speech.
     private(set) var banner: BigPlayBanner?
 
@@ -156,6 +182,8 @@ final class LiveSession {
     private var loop: Task<Void, Never>?
     private var pause: Task<Void, Never>?
     private var bannerDismissal: Task<Void, Never>?
+    private var gamesLive = false
+    private var awakeActivity: NSObjectProtocol?
 
     static let userAgent = ProcessInfo.processInfo.environment["MFL_USER_AGENT"] ?? "GameAnnouncer/0.1"
 
@@ -203,6 +231,7 @@ final class LiveSession {
         jerseyTask = nil
         jerseysFetched = nil
         loop = nil
+        endKeepAwake()
         differ = EventDiffer()
         injuries = InjuryTracker()
         injuriesFetched = nil
@@ -248,10 +277,31 @@ final class LiveSession {
         while !Task.isCancelled {
             await refresh()
             let live = games.contains { $0.phase == .live || $0.phase == .halftime }
+            gamesLive = live
+            updateKeepAwake()
             refreshInterval = live ? 30 : nextQuietInterval()
             nextRefresh = Date.now.addingTimeInterval(refreshInterval)
             await sleep(refreshInterval)
         }
+    }
+
+    /// Holds a "display stays on" activity while the setting is on and a game is live or at
+    /// halftime, and releases it otherwise.
+    private func updateKeepAwake() {
+        let wanted = keepDisplayAwake && gamesLive && !Self.isDemo
+        if wanted, awakeActivity == nil {
+            awakeActivity = ProcessInfo.processInfo.beginActivity(
+                options: [.idleDisplaySleepDisabled, .userInitiated], reason: "NFL games are live")
+        } else if !wanted, let activity = awakeActivity {
+            ProcessInfo.processInfo.endActivity(activity)
+            awakeActivity = nil
+        }
+    }
+
+    /// Releases the display hold when the app quits.
+    func endKeepAwake() {
+        gamesLive = false
+        updateKeepAwake()
     }
 
     /// Between game windows, wake shortly before the next kickoff (at most every 5 minutes).
@@ -278,6 +328,7 @@ final class LiveSession {
             let board = try JSONDecoder().decode(ESPNScoreboard.self, from: try await espn.scoreboard())
             games = board.games.sorted { ($0.kickoff ?? .distantFuture, $0.id) < ($1.kickoff ?? .distantFuture, $1.id) }
             events += differ.ingest(scoreboard: board.games, at: now)
+            feedHealth.record(.espnScoreboard, success: true, at: now)
 
             let liveIDs = board.events.filter(\.isLive).map(\.id)
             let espn = self.espn
@@ -291,6 +342,7 @@ final class LiveSession {
                 }
                 return results
             }
+            if !liveIDs.isEmpty { feedHealth.record(.espnPlays, success: summaries.count == liveIDs.count, at: now) }
             for summary in summaries {
                 let plays = summary.plays
                 events += differ.ingest(plays: plays, gameID: summary.eventID, at: now)
@@ -298,12 +350,20 @@ final class LiveSession {
                 injuries.ingest(espn: summary.injuryReports, gameID: summary.eventID)
             }
         } catch {
+            feedHealth.record(.espnScoreboard, success: false, at: now)
             problems.append("ESPN: \(error)")
         }
 
         do {
             let live = try JSONDecoder().decode(LiveScoring.self, from: try await mfl.liveScoring(week: week))
             liveScoring = live
+            feedHealth.record(.mflLiveScoring, success: true, at: now)
+            var hasher = Hasher()
+            for player in live.matchups.flatMap(\.franchises).flatMap(\.players) {
+                hasher.combine(player.id)
+                hasher.combine(player.score)
+            }
+            feedHealth.recordMFLScores(signature: hasher.finalize(), at: now)
             refreshJerseysIfNeeded(live: live, now: now)
             if let franchiseID, let players {
                 context = FantasyContext(franchiseID: franchiseID, liveScoring: live, players: players)
@@ -315,6 +375,7 @@ final class LiveSession {
                 if !parsed.byPlayer.isEmpty { breakdowns = parsed }
             }
         } catch {
+            feedHealth.record(.mflLiveScoring, success: false, at: now)
             problems.append("MFL: \(error)")
         }
 
@@ -345,7 +406,7 @@ final class LiveSession {
                             involvesOpponent: involvement.contains { !$0.isMine },
                             spoken: speak), at: 0)
         noteUnread(event)
-        if speak { speaker.say(text) }
+        if speak { speaker.say(text, stinger: stinger(for: event.kind)) }
         if relevant, let entry = log.first { showBanner(for: entry) }
     }
 
@@ -361,6 +422,23 @@ final class LiveSession {
             guard !Task.isCancelled, self?.banner?.id == banner.id else { return }
             self?.banner = nil
         }
+    }
+
+    /// The stinger for a call of this kind, per the settings. Never in demo mode.
+    private func stinger(for kind: GameEvent.Kind) -> StingerSound? {
+        guard !Self.isDemo, StingerPolicy.shouldPlay(sound: stingerSound, policy: stingerPolicy, kind: kind) else { return nil }
+        return stingerSound
+    }
+
+    /// A sample touchdown through the live path (banner, now-speaking strip, stinger, speech),
+    /// muted or not since the user asked for it. It isn't logged and isn't tagged MINE/OPP.
+    func testCall() {
+        let event = TestCall.event(starters: context?.myStarters ?? [], games: games)
+        let text = Announcement.text(for: event, names: names, style: speaker.style)
+        speaker.stop()
+        showBanner(for: LogEntry(time: .now, event: event, text: text, involvesMine: false,
+                                 involvesOpponent: false, spoken: true))
+        speaker.say(text, stinger: stinger(for: event.kind))
     }
 
     /// Says a logged play again, muted or not, since the user asked for it.
