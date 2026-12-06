@@ -41,7 +41,7 @@ struct GameAnnouncerApp: App {
               unbundled.string(forKey: "leagueID") != nil
         else { return }
         for key in ["leagueID", "franchiseID", "scope", "muted", "mutedCategories", "voice", "showJerseyNumbers",
-                    "showHeadshots", "persona", "speechRate", "speechPitch", "showTicker", "theme"] {
+                    "showHeadshots", "persona", "speechRate", "speechPitch", "showTicker", "theme", "stingerSound", "stingerPolicy"] {
             if let value = unbundled.object(forKey: key) { defaults.set(value, forKey: key) }
         }
     }

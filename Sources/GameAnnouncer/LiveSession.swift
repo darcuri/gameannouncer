@@ -95,6 +95,14 @@ final class LiveSession {
         didSet { Self.save(showTicker, "showTicker") }
     }
 
+    /// The sound played before a call, and which calls get it.
+    var stingerSound = StingerSound(rawValue: UserDefaults.standard.string(forKey: "stingerSound") ?? "") ?? .off {
+        didSet { Self.save(stingerSound.rawValue, "stingerSound") }
+    }
+    var stingerPolicy = StingerPolicy(rawValue: UserDefaults.standard.string(forKey: "stingerPolicy") ?? "") ?? .bigPlays {
+        didSet { Self.save(stingerPolicy.rawValue, "stingerPolicy") }
+    }
+
     /// Appearance: Automatic, Light, Dark, the high-contrast pair, or Midnight.
     var theme = AppTheme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .automatic {
         didSet {
@@ -331,7 +339,7 @@ final class LiveSession {
                             involvesMine: involvement.contains(where: \.isMine),
                             involvesOpponent: involvement.contains { !$0.isMine },
                             spoken: speak), at: 0)
-        if speak { speaker.say(text) }
+        if speak { speaker.say(text, stinger: stinger(for: event.kind)) }
         if relevant, let entry = log.first { showBanner(for: entry) }
     }
 
@@ -347,6 +355,23 @@ final class LiveSession {
             guard !Task.isCancelled, self?.banner?.id == banner.id else { return }
             self?.banner = nil
         }
+    }
+
+    /// The stinger for a call of this kind, per the settings. Never in demo mode.
+    private func stinger(for kind: GameEvent.Kind) -> StingerSound? {
+        guard !Self.isDemo, StingerPolicy.shouldPlay(sound: stingerSound, policy: stingerPolicy, kind: kind) else { return nil }
+        return stingerSound
+    }
+
+    /// A sample touchdown through the live path (banner, now-speaking strip, stinger, speech),
+    /// muted or not since the user asked for it. It isn't logged and isn't tagged MINE/OPP.
+    func testCall() {
+        let event = TestCall.event(starters: context?.myStarters ?? [], games: games)
+        let text = Announcement.text(for: event, names: names, style: speaker.style)
+        speaker.stop()
+        showBanner(for: LogEntry(time: .now, event: event, text: text, involvesMine: false,
+                                 involvesOpponent: false, spoken: true))
+        speaker.say(text, stinger: stinger(for: event.kind))
     }
 
     /// Says a logged play again, muted or not, since the user asked for it.

@@ -31,7 +31,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var size: CGSize {
         switch self {
         case .commentator: CGSize(width: 600, height: 640)
-        case .announcements: CGSize(width: 520, height: 440)
+        case .announcements: CGSize(width: 520, height: 700)
         case .league: CGSize(width: 520, height: 230)
         case .display: CGSize(width: 520, height: 260)
         }
@@ -85,6 +85,32 @@ private struct SettingsPaneView: View {
                             }
                         ))
                     }
+                }
+                Section("Sound before a call") {
+                    HStack {
+                        Picker("Sound", selection: $session.stingerSound) {
+                            ForEach(StingerSound.allCases) { Text($0.label).tag($0) }
+                        }
+                        Button { session.speaker.preview(session.stingerSound) } label: {
+                            Image(systemName: "play.fill")
+                        }
+                        .disabled(session.stingerSound == .off)
+                        .help("Hear the sound")
+                        .accessibilityLabel("Hear the sound")
+                    }
+                    Picker("Play it", selection: $session.stingerPolicy) {
+                        ForEach(StingerPolicy.allCases) { Text($0.label).tag($0) }
+                    }
+                    .disabled(session.stingerSound == .off)
+                    Text("Big plays are touchdowns, safeties and takeaways. The sound finishes before the call begins.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                Section("Test") {
+                    Button("Test Live Call") { session.testCall() }
+                    Text("Plays a sample touchdown the way a real one arrives, even while muted. It isn't added to the play log.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                 }
             case .league:
                 Section("League") {
