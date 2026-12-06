@@ -10,6 +10,7 @@ struct LeagueSetupView: View {
     @State private var franchiseID = ""
     @State private var loading = false
     @State private var error: String?
+    @State private var demoError: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -49,19 +50,39 @@ struct LeagueSetupView: View {
                 .frame(maxWidth: 520)
                 .padding(.vertical, 8)
 
-            Text("No MyFantasyLeague league?")
+            Text("No league, or just looking?")
                 .font(.headline)
             Text("Follow every NFL game's score and hear touchdowns, turnovers and red-zone trips called, without fantasy matchups. You can set up a league later in Settings.")
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: 520, alignment: .leading)
-            Button("Continue Without a League") {
-                session.mode = .scoresOnly
-                session.restart()
+            HStack {
+                Button("Continue Without a League") {
+                    session.mode = .scoresOnly
+                    session.restart()
+                }
+                if !LiveSession.isDemo {
+                    Button("Try the Demo", action: tryDemo)
+                        .help("A made-up league mid-Sunday, in its own window. Your settings are left alone.")
+                }
+            }
+            if let demoError {
+                Text(demoError).foregroundStyle(.red)
             }
             Spacer()
         }
         .padding(32)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func tryDemo() {
+        demoError = nil
+        Task {
+            do {
+                try await DemoLauncher.launch()
+            } catch {
+                demoError = "Couldn't start the demo: \(error.localizedDescription)"
+            }
+        }
     }
 
     private func load() {

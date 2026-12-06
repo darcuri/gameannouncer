@@ -56,7 +56,8 @@ struct BigPlayBanner: Identifiable {
 @Observable
 final class LiveSession {
     /// `-demo YES`: show DemoData instead of a real league, with no network access and
-    /// without saving any settings.
+    /// without saving any settings. Fixed for the life of the process: "Try the Demo" starts a
+    /// separate demo copy of the app (`DemoLauncher`) rather than switching this one.
     static let isDemo = UserDefaults.standard.bool(forKey: "demo")
 
     // MARK: Settings (persisted, except in demo mode)

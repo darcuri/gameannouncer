@@ -20,7 +20,8 @@ struct GameAnnouncerApp: App {
 
         let bundled = Bundle.main.bundleURL.pathExtension == "app"
         if bundled {
-            Self.adoptUnbundledSettings()
+            // The demo saves nothing, this included.
+            if !LiveSession.isDemo { Self.adoptUnbundledSettings() }
         } else {
             // `swift run` has no bundle: ask for a normal Dock app and supply the icon.
             NSApplication.shared.setActivationPolicy(.regular)
@@ -52,6 +53,12 @@ struct GameAnnouncerApp: App {
                 .onAppear { NSApplication.shared.activate() }
         }
         .commands {
+            if LiveSession.isDemo {
+                CommandGroup(before: .appTermination) {
+                    Button("Exit Demo") { DemoLauncher.exitDemo() }
+                    Divider()
+                }
+            }
             CommandGroup(after: .toolbar) {
                 Button("Refresh Now") { session.refreshNow() }
                     .keyboardShortcut("r")

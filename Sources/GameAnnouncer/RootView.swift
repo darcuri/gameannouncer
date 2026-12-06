@@ -58,6 +58,15 @@ struct RootView: View {
         .navigationTitle(session.league.map { "GameAnnouncer — \($0.name)" } ?? "GameAnnouncer")
         .navigationSubtitle(session.week.map { "Week \($0)" } ?? "")
         .toolbar {
+            if DemoLauncher.isInAppDemo {
+                ToolbarItem(placement: .navigation) {
+                    Button { DemoLauncher.exitDemo() } label: {
+                        Label("Exit Demo", systemImage: "xmark.circle")
+                            .labelStyle(.titleAndIcon)
+                    }
+                    .help("Close the demo and go back to setup")
+                }
+            }
             if session.mode.hasLeague {
                 // Without a league every game is announced, so there's nothing to pick.
                 ToolbarItem {

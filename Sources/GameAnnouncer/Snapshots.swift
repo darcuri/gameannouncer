@@ -8,6 +8,7 @@ import AppKit
 /// `<folder>/<tab>-<appearance>.png` with `screencapture`, and quits. `-snapshotSettings YES`
 /// also captures the Settings window to `settings-<appearance>.png`. Capturing the real
 /// window needs Screen Recording permission for whatever launched the app (e.g. Terminal).
+/// On the setup screen it captures `setup-<appearance>.png` instead.
 @MainActor
 enum Snapshots {
     /// Applied at launch, before any window appears, so every tab renders in it.
@@ -26,7 +27,10 @@ enum Snapshots {
         let appearance = UserDefaults.standard.string(forKey: "snapshotAppearance")
             ?? (NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? "dark" : "light")
 
-        while session.lastUpdate == nil {
+        // With no league or scores-only mode chosen there's no update to wait for: capture the
+        // setup screen instead (`-leagueID "" -scoresOnly NO` gets there without touching settings).
+        let setup = !session.isConfigured
+        while !setup, session.lastUpdate == nil {
             try? await Task.sleep(for: .seconds(1))
         }
         guard let window = NSApp.windows.first(where: { $0.isVisible && $0.title.hasPrefix("GameAnnouncer") }) else {
@@ -36,6 +40,13 @@ enum Snapshots {
         }
         window.setContentSize(NSSize(width: 1280, height: 760))
         window.center()
+
+        if setup {
+            try? await Task.sleep(for: .seconds(1.5))
+            capture(window, to: folder.appending(path: "setup-\(appearance).png"))
+            NSApp.terminate(nil)
+            return
+        }
 
         for tab in session.tabs {
             session.selectedTab = tab
