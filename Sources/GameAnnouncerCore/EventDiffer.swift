@@ -10,6 +10,8 @@ public struct GameEvent: Sendable, Equatable {
         case redZone
         case kickoff, halftime, final
         case scoreCorrection
+        /// An ordinary play worth more than the big-play threshold to a starter in my matchup.
+        case bigPlay
     }
 
     public var kind: Kind
@@ -23,9 +25,16 @@ public struct GameEvent: Sendable, Equatable {
     public var observedAt: Date
     /// A touchdown posted before its extra point or two-point try; the score will change.
     public var tryPending = false
+    /// Starters in my matchup this play was worth more than the big-play threshold to, biggest
+    /// first. Empty without a `PlayValuer`.
+    public var impacts: [FantasyImpact] = []
+
+    /// Worth more than the big-play threshold to someone in my matchup.
+    public var isBig: Bool { !impacts.isEmpty }
 
     public init(kind: Kind, game: GameState, team: GameState.Side?, play: Play?,
-                awayScore: Int, homeScore: Int, observedAt: Date, tryPending: Bool = false) {
+                awayScore: Int, homeScore: Int, observedAt: Date, tryPending: Bool = false,
+                impacts: [FantasyImpact] = []) {
         self.kind = kind
         self.game = game
         self.team = team
@@ -34,6 +43,7 @@ public struct GameEvent: Sendable, Equatable {
         self.homeScore = homeScore
         self.observedAt = observedAt
         self.tryPending = tryPending
+        self.impacts = impacts
     }
 }
 
@@ -56,8 +66,16 @@ public struct GameEvent: Sendable, Equatable {
 ///   red-zone flag. During extra-point tries and kickoffs it reports no down (-1) while
 ///   showing the scoring team "in the red zone" at the try spot. Neither kind of snapshot
 ///   says anything about a drive, so both leave the stored possession and red zone alone.
+/// - With a `valuer`, each new play is valued for the starters in my matchup. Scores, sacks and
+///   takeaways carry what they were worth (`impacts`); an ordinary play becomes a `.bigPlay`
+///   only when it's worth more than the threshold to someone. Big plays follow the same
+///   first-sight, age and dedupe rules as everything else, so no play is announced twice as a
+///   big play. Without a valuer nothing changes.
 public struct EventDiffer: Sendable {
     public var maxPlayAge: TimeInterval
+    /// Values plays for big-play announcements. Replace it when the starters or the threshold
+    /// change.
+    public var valuer: PlayValuer?
 
     private struct PendingTry: Sendable {
         var gameID: String
@@ -132,8 +150,11 @@ public struct EventDiffer: Sendable {
             guard isNew || newlyScoring else { continue }
             if play.kind.isScoring { announcedScoring.insert(play.id) }
 
-            guard let kind = Self.eventKind(play.kind) else { continue }
+            let ordinaryKind = Self.eventKind(play.kind)
+            guard ordinaryKind != nil || valuer != nil else { continue }
             guard isFresh(play, now: now, firstSight: firstSight) else { continue }
+            let impacts = valuer?.impacts(for: play, in: game) ?? []
+            guard let kind = ordinaryKind ?? (impacts.isEmpty ? nil : .bigPlay) else { continue }
 
             let previous = index > 0 ? plays[index - 1] : nil
             let team: GameState.Side?
@@ -149,13 +170,16 @@ public struct EventDiffer: Sendable {
                         tryPending = true
                     }
                 }
+            } else if kind == .bigPlay {
+                // The team of the player it was biggest for: a returner's, or a defense's.
+                team = impacts.first.flatMap { game.side(for: $0.player.team) } ?? game.side(espnID: play.offenseTeamID)
             } else {
                 // Sacks and takeaways are credited to the defense.
                 team = [game.away, game.home].first { $0.espnID != play.offenseTeamID }
             }
             events.append(GameEvent(kind: kind, game: game, team: team, play: play,
                                     awayScore: play.awayScore, homeScore: play.homeScore,
-                                    observedAt: now, tryPending: tryPending))
+                                    observedAt: now, tryPending: tryPending, impacts: impacts))
         }
         return events
     }
@@ -215,7 +239,7 @@ public struct EventDiffer: Sendable {
         case .sack: .sack
         case .interception: .interception
         case .fumbleLost: .fumbleLost
-        case .other: nil
+        case .other: nil // a .bigPlay when it's worth enough
         }
     }
 }

@@ -318,8 +318,10 @@ public struct FantasyContext: Sendable {
             if let short = p.abbreviatedName, play.text.contains(short) { return true }
             return false
         }
-        return myStarters.filter(involved).map { Involvement(player: $0, isMine: true) }
-            + opponentStarters.filter(involved).map { Involvement(player: $0, isMine: false) }
+        // A big play's players count even when the text names them differently ("Bri.Thomas").
+        let valued = Set(event.impacts.map(\.player.id))
+        return myStarters.filter { involved($0) || valued.contains($0.id) }.map { Involvement(player: $0, isMine: true) }
+            + opponentStarters.filter { involved($0) || valued.contains($0.id) }.map { Involvement(player: $0, isMine: false) }
     }
 
     public func isRelevant(_ event: GameEvent, scope: Scope) -> Bool {
