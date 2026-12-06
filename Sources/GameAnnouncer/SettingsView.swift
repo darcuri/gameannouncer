@@ -1,0 +1,110 @@
+import GameAnnouncerCore
+import Observation
+import SwiftUI
+
+/// The tabs of the Settings window, in toolbar order.
+enum SettingsPane: String, CaseIterable, Identifiable {
+    case commentator, announcements, league, display
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .commentator: "Commentator"
+        case .announcements: "Announcements"
+        case .league: "League"
+        case .display: "Display"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .commentator: "mic"
+        case .announcements: "speaker.wave.2"
+        case .league: "trophy"
+        case .display: "rectangle.3.group"
+        }
+    }
+
+    /// Each pane has a fixed width and a height that fits its content, so the window
+    /// resizes as you switch tabs, like System Settings.
+    var size: CGSize {
+        switch self {
+        case .commentator: CGSize(width: 600, height: 640)
+        case .announcements: CGSize(width: 520, height: 440)
+        case .league: CGSize(width: 520, height: 230)
+        case .display: CGSize(width: 520, height: 200)
+        }
+    }
+}
+
+/// Which Settings tab is showing. Shared so snapshots can step through the panes.
+@MainActor
+@Observable
+final class SettingsNavigation {
+    static let shared = SettingsNavigation()
+    var pane = SettingsPane.commentator
+}
+
+struct SettingsView: View {
+    @State private var navigation = SettingsNavigation.shared
+
+    var body: some View {
+        TabView(selection: $navigation.pane) {
+            ForEach(SettingsPane.allCases) { pane in
+                SettingsPaneView(pane: pane)
+                    .tabItem { Label(pane.title, systemImage: pane.symbol) }
+                    .tag(pane)
+            }
+        }
+    }
+}
+
+private struct SettingsPaneView: View {
+    @Environment(LiveSession.self) private var session
+    let pane: SettingsPane
+
+    var body: some View {
+        @Bindable var session = session
+        Form {
+            switch pane {
+            case .commentator:
+                CommentatorPicker()
+            case .announcements:
+                Section("Announcements") {
+                    Picker("Announce", selection: $session.scope) {
+                        Text("All NFL games").tag(FantasyContext.Scope.all)
+                        Text("Games with my or my opponents' starters").tag(FantasyContext.Scope.myGames)
+                        Text("Plays by my or my opponents' starters").tag(FantasyContext.Scope.myPlayers)
+                    }
+                    ForEach(SpokenCategory.allCases) { category in
+                        Toggle(category.label, isOn: Binding(
+                            get: { !session.mutedCategories.contains(category) },
+                            set: { on in
+                                if on { session.mutedCategories.remove(category) } else { session.mutedCategories.insert(category) }
+                            }
+                        ))
+                    }
+                }
+            case .league:
+                Section("League") {
+                    LabeledContent("League", value: session.league?.name ?? session.leagueID ?? "—")
+                    LabeledContent("Your team", value: session.franchiseID.map(session.franchiseName) ?? "—")
+                    Button("Change League…") {
+                        session.leagueID = nil
+                        session.franchiseID = nil
+                        session.restart()
+                    }
+                }
+            case .display:
+                Section("Display") {
+                    Toggle("Show jersey numbers", isOn: $session.showJerseyNumbers)
+                    Toggle("Show player headshots", isOn: $session.showHeadshots)
+                    Toggle("Show the Live Calls column", isOn: $session.showTicker)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: pane.size.width, height: pane.size.height)
+    }
+}
