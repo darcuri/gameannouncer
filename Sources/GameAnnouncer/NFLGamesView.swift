@@ -77,10 +77,8 @@ private struct TeamLine: View {
     var body: some View {
         let hasBall = game.phase == .live && game.possessionESPNID == side.espnID
         let winning = side.score > (side.espnID == game.away.espnID ? game.home.score : game.away.score)
-        HStack {
-            Text(side.team.code)
-                .font(.headline.monospaced())
-                .frame(width: 44, alignment: .leading)
+        HStack(spacing: 8) {
+            TeamMonogram(side: side, game: game)
             Text("\(side.location) \(side.nickname)")
                 .lineLimit(1)
                 .foregroundStyle(.secondary)
