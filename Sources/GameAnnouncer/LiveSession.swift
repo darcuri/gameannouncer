@@ -327,7 +327,7 @@ final class LiveSession {
         guard !Self.isDemo, jerseyTask == nil, let players else { return }
         if let jerseysFetched, now.timeIntervalSince(jerseysFetched) < 86_400 { return }
         let rostered = Set(live.matchups.flatMap(\.franchises).flatMap(\.players).map(\.id))
-        let teams = Set(rostered.compactMap { players.players[$0]?.team.espnAbbreviation }).sorted()
+        let teams = Set(rostered.compactMap { players.players[$0]?.team.espnRosterAbbreviation }).sorted()
         guard !teams.isEmpty else { return }
         let espn = self.espn
         jerseyTask = Task(priority: .background) { [weak self] in

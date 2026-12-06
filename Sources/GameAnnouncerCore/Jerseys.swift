@@ -1,19 +1,13 @@
 import Foundation
 
 extension NFLTeam {
-    /// ESPN's team abbreviation ("GB" for MFL's "GBP"), or nil for codes that aren't one of
-    /// the 32 NFL teams (free agents, "XX", and so on).
-    public var espnAbbreviation: String? {
-        let abbreviation = Self.mflToESPN[code] ?? code
-        return Self.espnAbbreviations.contains(abbreviation) ? abbreviation : nil
+    /// ESPN's abbreviation when this is one of the 32 NFL teams, or nil for free agents and
+    /// other codes ("FA", "XX"), which have no roster to fetch.
+    public var espnRosterAbbreviation: String? {
+        Self.nflTeams.contains(espnAbbreviation) ? espnAbbreviation : nil
     }
 
-    private static let mflToESPN = [
-        "GBP": "GB", "KCC": "KC", "LVR": "LV", "NEP": "NE", "NOS": "NO",
-        "SFO": "SF", "TBB": "TB", "JAC": "JAX", "WAS": "WSH",
-    ]
-
-    private static let espnAbbreviations: Set<String> = [
+    private static let nflTeams: Set<String> = [
         "ARI", "ATL", "BAL", "BUF", "CAR", "CHI", "CIN", "CLE", "DAL", "DEN", "DET", "GB",
         "HOU", "IND", "JAX", "KC", "LAC", "LAR", "LV", "MIA", "MIN", "NE", "NO", "NYG",
         "NYJ", "PHI", "PIT", "SEA", "SF", "TB", "TEN", "WSH",

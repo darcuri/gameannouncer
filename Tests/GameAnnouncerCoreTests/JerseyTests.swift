@@ -44,10 +44,10 @@ private let rosterSample = """
 }
 
 @Test func nflTeamMapsToESPNAbbreviation() {
-    #expect(NFLTeam(mfl: "GBP").espnAbbreviation == "GB")
-    #expect(NFLTeam(mfl: "KCC").espnAbbreviation == "KC")
-    #expect(NFLTeam(mfl: "JAC").espnAbbreviation == "JAX")
-    #expect(NFLTeam(mfl: "WAS").espnAbbreviation == "WSH")
-    #expect(NFLTeam(mfl: "BUF").espnAbbreviation == "BUF")
-    #expect(NFLTeam(mfl: "FA").espnAbbreviation == nil)
+    #expect(NFLTeam(mfl: "GBP").espnRosterAbbreviation == "GB")
+    #expect(NFLTeam(mfl: "KCC").espnRosterAbbreviation == "KC")
+    #expect(NFLTeam(mfl: "JAC").espnRosterAbbreviation == "JAX")
+    #expect(NFLTeam(mfl: "WAS").espnRosterAbbreviation == "WSH")
+    #expect(NFLTeam(mfl: "BUF").espnRosterAbbreviation == "BUF")
+    #expect(NFLTeam(mfl: "FA").espnRosterAbbreviation == nil)
 }
