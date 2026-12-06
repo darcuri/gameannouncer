@@ -12,6 +12,15 @@ struct RootView: View {
         @Bindable var session = session
         VStack(spacing: 0) {
             if session.isConfigured {
+                if session.speaker.current != nil {
+                    NowSpeakingStrip()
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+                if let banner = session.banner {
+                    BigPlayBannerView(banner: banner)
+                        .id(banner.id)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
                 TabView(selection: $session.selectedTab) {
                     FantasyGamesView()
                         .tabItem { Text("Fantasy Games") }
@@ -30,6 +39,8 @@ struct RootView: View {
             Divider()
             StatusBar()
         }
+        .animation(.snappy, value: session.speaker.current == nil)
+        .animation(.snappy, value: session.banner?.id)
         .navigationTitle(session.league.map { "GameAnnouncer — \($0.name)" } ?? "GameAnnouncer")
         .navigationSubtitle(session.week.map { "Week \($0)" } ?? "")
         .toolbar {

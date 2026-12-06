@@ -53,6 +53,19 @@ public enum Announcement {
         }
     }
 
+    /// The headline for the big-play banner, or nil for plays that don't get one. Field goals
+    /// are too routine to interrupt for.
+    public static func bannerLabel(for kind: GameEvent.Kind) -> String? {
+        switch kind {
+        case .touchdown: "TOUCHDOWN!"
+        case .safety: "SAFETY!"
+        case .interception: "INTERCEPTION"
+        case .fumbleLost: "FUMBLE"
+        case .fieldGoal, .otherScore, .tryFailed, .twoPointGood, .sack, .redZone,
+             .kickoff, .halftime, .final, .scoreCorrection: nil
+        }
+    }
+
     /// "Dallas Cowboys": always the full name, so two-team cities are never ambiguous.
     static func fullName(_ side: GameState.Side) -> String { "\(side.location) \(side.nickname)" }
 

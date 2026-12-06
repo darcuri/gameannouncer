@@ -41,6 +41,16 @@ struct LogEntry: Identifiable {
     let spoken: Bool
 }
 
+/// A touchdown, safety or takeaway shown across the top of the window for a few seconds.
+struct BigPlayBanner: Identifiable {
+    let id = UUID()
+    let kind: GameEvent.Kind
+    let label: String
+    let text: String
+    let mine: Bool
+    let opp: Bool
+}
+
 /// Owns polling, event detection and announcements for one league + franchise.
 @MainActor
 @Observable
@@ -99,6 +109,8 @@ final class LiveSession {
     private(set) var refreshInterval: TimeInterval = 30
     private(set) var statusMessage = "Starting…"
     private(set) var errorMessage: String?
+    /// The latest big play in scope. Shown even when muted, since mute only stops speech.
+    private(set) var banner: BigPlayBanner?
 
     let speaker = Speaker()
 
@@ -111,6 +123,7 @@ final class LiveSession {
     private let espn = ESPNClient(userAgent: LiveSession.userAgent)
     private var loop: Task<Void, Never>?
     private var pause: Task<Void, Never>?
+    private var bannerDismissal: Task<Void, Never>?
 
     static let userAgent = ProcessInfo.processInfo.environment["MFL_USER_AGENT"] ?? "GameAnnouncer/0.1"
 
@@ -137,6 +150,11 @@ final class LiveSession {
         games = DemoData.games
         injuries = DemoData.injuries
         for event in DemoData.events { record(event) }
+        // Demo mode is muted, so seed the strip and banner for screenshots. The banner stays put.
+        if let touchdown = log.first(where: { $0.event.kind == .touchdown }) {
+            showBanner(for: touchdown)
+            speaker.showForDemo(current: touchdown.text, queued: 1)
+        }
         lastUpdate = DemoData.now
         // Start the refresh countdown partway through, like a live session between updates.
         refreshInterval = 30
@@ -152,6 +170,7 @@ final class LiveSession {
         injuries = InjuryTracker()
         injuriesFetched = nil
         log = []
+        dismissBanner()
         league = nil
         liveScoring = nil
         breakdowns = ScoringBreakdowns(byPlayer: [:])
@@ -288,6 +307,26 @@ final class LiveSession {
                             involvesOpponent: involvement.contains { !$0.isMine },
                             spoken: speak), at: 0)
         if speak { speaker.say(text) }
+        if relevant, let entry = log.first { showBanner(for: entry) }
+    }
+
+    private func showBanner(for entry: LogEntry) {
+        guard let label = Announcement.bannerLabel(for: entry.event.kind) else { return }
+        let banner = BigPlayBanner(kind: entry.event.kind, label: label, text: entry.text,
+                                   mine: entry.involvesMine, opp: entry.involvesOpponent)
+        self.banner = banner
+        bannerDismissal?.cancel()
+        guard !Self.isDemo else { return }
+        bannerDismissal = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            guard !Task.isCancelled, self?.banner?.id == banner.id else { return }
+            self?.banner = nil
+        }
+    }
+
+    func dismissBanner() {
+        bannerDismissal?.cancel()
+        banner = nil
     }
 
     // MARK: Player database cache

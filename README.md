@@ -48,6 +48,8 @@ Every play in the log is spoken with macOS's built-in voices, for example:
 
 "Field goals" is its own toggle, separate from touchdowns and other scores. You can announce every NFL game, only games with your matchup's starters, or only plays by those starters. Each type of announcement can be turned off, and you can pick the voice.
 
+While an announcement is being spoken, a strip under the toolbar shows it, how many more are queued, and a Stop button that also clears the queue. Touchdowns, safeties, interceptions and lost fumbles in your announcement scope also get a banner for a few seconds, even when muted.
+
 Scores refresh every 30 seconds while games are on. Between game windows, the app waits until shortly before the next kickoff.
 
 ## Requirements
