@@ -18,13 +18,14 @@ public enum Announcement {
     /// abbreviated play-by-play names ("T.Parker") for sack calls.
     public static func text(for event: GameEvent, names: PlayerNames? = nil, style: AnnouncementStyle = .standard) -> String {
         // Names like "Michael Penix Jr." already end the sentence.
-        let text = sentence(for: event, names: names).replacingOccurrences(of: "..", with: ".")
+        let text = withWorth(sentence(for: event, names: names), event: event, names: names)
+            .replacingOccurrences(of: "..", with: ".")
         return styled(text, for: event, style: style)
     }
 
     // MARK: Styles
 
-    private static let styledKinds: Set<GameEvent.Kind> = [.touchdown, .safety, .interception, .fumbleLost, .sack]
+    private static let styledKinds: Set<GameEvent.Kind> = [.touchdown, .safety, .interception, .fumbleLost, .sack, .bigPlay]
 
     /// A small pass over the finished sentence. `.standard` returns it untouched.
     static func styled(_ text: String, for event: GameEvent, style: AnnouncementStyle) -> String {
@@ -38,11 +39,11 @@ public enum Announcement {
             let score = event.tryPending ? "" : scoreLine(event)
             let hasScore = !score.isEmpty && text.hasSuffix(score)
             var body = hasScore ? String(text.dropLast(score.count)) : text
-            if let lead = ["Touchdown", "Safety", "Interception", "Fumble", "Sack"].first(where: {
+            if let lead = ["Touchdown", "Safety", "Interception", "Fumble", "Sack", "Big play"].first(where: {
                 body.hasPrefix($0 + ",") || body.hasPrefix($0 + "!")
             }) {
                 let rest = body.dropFirst(lead.count + 1).drop { $0 == " " }
-                let shout = lead == "Touchdown" ? "TOUCHDOWN" : lead
+                let shout = ["Touchdown", "Big play"].contains(lead) ? lead.uppercased() : lead
                 body = "\(shout)! " + rest.prefix(1).uppercased() + rest.dropFirst()
             }
             if body.hasSuffix(".") { body.removeLast() }
@@ -102,6 +103,8 @@ public enum Announcement {
             return "Final, \(fullName(game.away)) at \(fullName(game.home)).\(score)"
         case .scoreCorrection:
             return "Score correction, \(fullName(game.away)) at \(fullName(game.home)).\(score)"
+        case .bigPlay:
+            return bigPlay(event, names: names)
         }
     }
 
@@ -113,8 +116,89 @@ public enum Announcement {
         case .safety: "SAFETY!"
         case .interception: "INTERCEPTION"
         case .fumbleLost: "FUMBLE"
+        case .bigPlay: "BIG PLAY"
         case .fieldGoal, .otherScore, .tryFailed, .twoPointGood, .sack, .redZone,
              .kickoff, .halftime, .final, .scoreCorrection: nil
+        }
+    }
+
+    /// The banner headline with the points when the play was big for someone in my matchup:
+    /// "BIG PLAY · 5.5 PTS", "TOUCHDOWN · 8.7 PTS". A big field goal or sack, which gets no
+    /// banner of its own, reads "BIG PLAY · 6 PTS".
+    public static func bannerLabel(for event: GameEvent) -> String? {
+        let label = bannerLabel(for: event.kind)
+        guard let top = event.impacts.first else { return label }
+        let headline = label.map { $0.replacingOccurrences(of: "!", with: "") } ?? "BIG PLAY"
+        return "\(headline) · \(points(top.points)) PTS"
+    }
+
+    // MARK: Big plays
+
+    /// "8.7", "5.55", "6": fantasy points as spoken and shown, without trailing zeros.
+    public static func points(_ value: Double) -> String {
+        var text = String(format: "%.2f", value)
+        while text.hasSuffix("0") { text.removeLast() }
+        if text.hasSuffix(".") { text.removeLast() }
+        return text
+    }
+
+    /// "Tee Higgins", or "Jaguars defense" for a team defense.
+    static func impactName(_ player: FantasyPlayer) -> String {
+        guard player.isTeamDefense else { return player.displayName }
+        let nickname = player.name.split(separator: ",").first.map { $0.trimmingCharacters(in: .whitespaces) }
+        return "\(nickname ?? player.displayName) defense"
+    }
+
+    /// "worth 8.7 points for your Tee Higgins, 5.6 for their Joe Burrow", or nil with no impacts.
+    static func worthPhrase(_ impacts: [FantasyImpact]) -> String? {
+        guard let first = impacts.first else { return nil }
+        func whose(_ impact: FantasyImpact) -> String {
+            "\(impact.isMine ? "your" : "their") \(impactName(impact.player))"
+        }
+        let unit = points(first.points) == "1" ? "point" : "points"
+        let rest = impacts.dropFirst().map { "\(points($0.points)) for \(whose($0))" }
+        return (["worth \(points(first.points)) \(unit) for \(whose(first))"] + rest).joined(separator: ", ")
+    }
+
+    /// Adds "Worth 8.7 points for your Tee Higgins." to a score, sack or takeaway that was big,
+    /// before the score line so styles still find it at the end.
+    private static func withWorth(_ text: String, event: GameEvent, names: PlayerNames?) -> String {
+        guard event.kind != .bigPlay, let worth = worthPhrase(event.impacts) else { return text }
+        let sentence = "W" + worth.dropFirst() + "."
+        let score = scoreLine(event)
+        if !event.tryPending, text.hasSuffix(score) {
+            return String(text.dropLast(score.count)) + " " + sentence + score
+        }
+        return text + " " + sentence
+    }
+
+    /// "Big play! Ashton Jeanty, 45 yard catch from Kirk Cousins, worth 5.5 points for your
+    /// Ashton Jeanty." Without a description of what the player did: "Big play, Las Vegas
+    /// Raiders! Worth …".
+    static func bigPlay(_ event: GameEvent, names: PlayerNames?) -> String {
+        guard let top = event.impacts.first, let worth = worthPhrase(event.impacts) else {
+            return "Big play, \(event.team.map(fullName) ?? fullName(event.game.home))!"
+        }
+        guard let what = describe(top, names: names) else {
+            let team = event.team.map(fullName) ?? fullName(event.game.home)
+            return "Big play, \(team)! W\(worth.dropFirst())."
+        }
+        return "Big play! \(what), \(worth)."
+    }
+
+    /// "Ashton Jeanty, 45 yard catch from Kirk Cousins", "Bhayshul Tuten, 39 yard run".
+    private static func describe(_ impact: FantasyImpact, names: PlayerNames?) -> String? {
+        guard let role = impact.role, let yards = impact.yards else { return nil }
+        let name = impact.player.displayName
+        switch role {
+        case .receiver:
+            let from = impact.passer.map { " from \(names?.fullName($0, team: impact.player.team) ?? $0)" } ?? ""
+            return "\(name), \(yards) yard catch\(from)"
+        case .rusher: return "\(name), \(yards) yard run"
+        case .returner: return "\(name), \(yards) yard return"
+        case .passer: return "\(name), \(yards) yard pass"
+        case .kicker: return "\(name), \(yards) yard field goal"
+        case .defender: return nil
         }
     }
 

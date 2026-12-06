@@ -27,7 +27,7 @@ struct PlayRow: View {
                 .frame(width: 68, alignment: .center)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
-                    KindBadge(kind: entry.event.kind)
+                    KindBadge(kind: entry.event.kind, points: entry.event.impacts.first?.points)
                     Text(time)
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
@@ -71,6 +71,12 @@ struct PlayRow: View {
                     .labelStyle(.titleAndIcon)
                     .fontWeight(.bold)
                     .foregroundStyle(entry.event.kind.tint)
+                if let points = entry.event.impacts.first?.points {
+                    Text("\(Announcement.points(points)) PTS")
+                        .fontWeight(.bold)
+                        .foregroundStyle(GameEvent.Kind.bigPlay.tint)
+                        .fixedSize()
+                }
                 if entry.involvesMine {
                     Text("MINE").fontWeight(.bold).foregroundStyle(Color.accentColor)
                 } else if entry.involvesOpponent {
@@ -104,17 +110,32 @@ struct PlayRow: View {
     }
 }
 
-/// "TD", "INT", "RZ" in a filled capsule tinted by the kind.
+/// "TD", "INT", "RZ" in a filled capsule tinted by the kind. A play that was big for someone
+/// in my matchup adds its points: "BIG · 5.5 PTS", or "TD" then "8.7 PTS".
 struct KindBadge: View {
     let kind: GameEvent.Kind
+    var points: Double?
 
     var body: some View {
-        Text(kind.badgeLabel)
+        HStack(spacing: 4) {
+            if kind == .bigPlay, let points {
+                capsule("BIG · \(Announcement.points(points)) PTS", kind.tint)
+            } else {
+                capsule(kind.badgeLabel, kind.tint)
+                if let points {
+                    capsule("\(Announcement.points(points)) PTS", GameEvent.Kind.bigPlay.tint)
+                }
+            }
+        }
+    }
+
+    private func capsule(_ text: String, _ tint: Color) -> some View {
+        Text(text)
             .font(.caption2.weight(.heavy))
-            .foregroundStyle(kind.tint)
+            .foregroundStyle(tint)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .background(kind.tint.opacity(0.16), in: Capsule())
+            .background(tint.opacity(0.16), in: Capsule())
             .fixedSize()
     }
 }
@@ -123,6 +144,7 @@ extension GameEvent.Kind {
     var symbolName: String {
         switch SpokenCategory(self) {
         case .scoring, .fieldGoals: "flag.checkered"
+        case .bigPlays: "flame.fill"
         case .turnovers: "arrow.triangle.2.circlepath"
         case .sacks: "figure.american.football"
         case .redZone: "exclamationmark.circle"
@@ -133,6 +155,7 @@ extension GameEvent.Kind {
     var tint: Color {
         switch SpokenCategory(self) {
         case .scoring, .fieldGoals: .green
+        case .bigPlays: .pink
         case .turnovers: .orange
         case .sacks: .purple
         case .redZone: .red
@@ -157,6 +180,7 @@ extension GameEvent.Kind {
         case .halftime: "HALFTIME"
         case .final: "FINAL"
         case .scoreCorrection: "CORRECTION"
+        case .bigPlay: "BIG PLAY"
         }
     }
 }

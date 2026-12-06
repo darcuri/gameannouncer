@@ -33,7 +33,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var size: CGSize {
         switch self {
         case .commentator: CGSize(width: 600, height: 640)
-        case .announcements: CGSize(width: 520, height: 670)
+        case .announcements: CGSize(width: 520, height: 790)
         case .league: CGSize(width: 520, height: 230)
         case .display: CGSize(width: 520, height: 260)
         case .general: CGSize(width: 520, height: 150)
@@ -75,6 +75,13 @@ private struct SettingsPaneView: View {
                 CommentatorPicker()
             case .announcements:
                 Section("Announcements") {
+                    Picker("Preset", selection: $session.announcementPreset) {
+                        ForEach(AnnouncementPreset.allCases) { Text($0.label).tag($0) }
+                    }
+                    .disabled(!session.mode.hasLeague)
+                    .help(session.mode.hasLeague
+                          ? "Sets the toggles below; Custom is whatever you've set by hand"
+                          : "Without a league, every game is announced")
                     Picker("Announce", selection: $session.scope) {
                         Text("All NFL games").tag(FantasyContext.Scope.all)
                         Text("Games with my or my opponents' starters").tag(FantasyContext.Scope.myGames)
@@ -89,6 +96,8 @@ private struct SettingsPaneView: View {
                                 if on { session.mutedCategories.remove(category) } else { session.mutedCategories.insert(category) }
                             }
                         ))
+                        .disabled(category == .bigPlays && !session.mode.hasLeague)
+                        if category == .bigPlays { BigPlaySettings() }
                     }
                 }
                 Section("Sound before a call") {
@@ -107,7 +116,7 @@ private struct SettingsPaneView: View {
                         ForEach(StingerPolicy.allCases) { Text($0.label).tag($0) }
                     }
                     .disabled(session.stingerSound == .off)
-                    Text("Big plays are touchdowns, safeties and takeaways. The sound finishes before the call begins.")
+                    Text("Big plays are touchdowns, safeties, takeaways and plays over your big-play points. The sound finishes before the call begins.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
@@ -141,5 +150,30 @@ private struct SettingsPaneView: View {
         }
         .formStyle(.grouped)
         .frame(width: pane.size.width, height: pane.size.height)
+    }
+}
+
+/// The big-play threshold under the Big plays toggle, and why big plays are off when they
+/// can't work (no league, or no scoring rules).
+private struct BigPlaySettings: View {
+    @Environment(LiveSession.self) private var session
+
+    var body: some View {
+        @Bindable var session = session
+        let enabled = session.bigPlayAvailability == .ready && !session.mutedCategories.contains(.bigPlays)
+        VStack(alignment: .leading, spacing: 4) {
+            Stepper(value: $session.bigPlayThreshold, in: 1...20, step: 0.5) {
+                Text("More than \(session.bigPlayThreshold, format: .number.precision(.fractionLength(1))) points")
+                    .monospacedDigit()
+            }
+            .disabled(!enabled)
+            .help("A play is big when it's worth more than this to a starter in your matchup, yours or your opponent's")
+            Text(session.bigPlayAvailability.explanation
+                 ?? "A single play worth more than this to a starter in your matchup, valued with your league's scoring rules.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.leading, 16)
     }
 }

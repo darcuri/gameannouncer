@@ -64,6 +64,7 @@ struct BigPlayBannerView: View {
     private var tint: Color {
         switch banner.kind {
         case .interception, .fumbleLost: .orange
+        case .bigPlay: .pink
         default: .green
         }
     }
@@ -72,6 +73,7 @@ struct BigPlayBannerView: View {
     private var ink: Color {
         switch banner.kind {
         case .interception, .fumbleLost: Self.adaptive(light: Color(red: 0.6, green: 0.3, blue: 0), dark: .orange)
+        case .bigPlay: Self.adaptive(light: Color(red: 0.7, green: 0.1, blue: 0.3), dark: .pink)
         default: Self.adaptive(light: Color(red: 0.12, green: 0.42, blue: 0.2), dark: .green)
         }
     }

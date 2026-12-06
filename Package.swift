@@ -15,6 +15,7 @@ let package = Package(
         .executableTarget(name: "gameannouncer-record", dependencies: ["GameAnnouncerCore"]),
         .executableTarget(name: "gameannouncer-replay", dependencies: ["GameAnnouncerCore"]),
         .executableTarget(name: "GameAnnouncer", dependencies: ["GameAnnouncerCore"]),
-        .testTarget(name: "GameAnnouncerCoreTests", dependencies: ["GameAnnouncerCore"]),
+        .testTarget(name: "GameAnnouncerCoreTests", dependencies: ["GameAnnouncerCore"],
+                    resources: [.copy("TestData")]),
     ]
 )

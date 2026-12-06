@@ -48,7 +48,14 @@ Every play in the log is spoken with macOS's built-in voices, for example:
 - "Touchdown, Seattle Seahawks Defense, Kendrick Monroe, 38 yard interception."
 - "Sack, Buffalo Bills, Caleb Dunn sacked by Victor Okafor for 7 yards."
 
-"Field goals" is its own toggle, separate from touchdowns and other scores. You can announce every NFL game, only games with your matchup's starters, or only plays by those starters. Each type of announcement can be turned off.
+"Field goals" is its own toggle, separate from touchdowns and other scores. You can announce every NFL game, only games with your matchup's starters, or only plays by those starters. Each type of announcement can be turned off, or pick a **Preset**: Everything, Scores only, or My players only (any other mix shows as Custom).
+
+**Big plays.** With a league, the app values each play with your league's own scoring rules (it can't wait for MFL, which updates points in batches every few minutes). A single play worth more than 5.0 points to a starter in your matchup, yours or your opponent's, is called even if its type is muted:
+
+- "Big play! Ashton Jeanty, 45 yard catch from Kirk Cousins, worth 5.5 points for your Ashton Jeanty."
+- "Touchdown, Cincinnati Bengals! Tee Higgins 17 yard pass from Joe Burrow. Worth 8.7 points for your Tee Higgins, 5.6 for their Joe Burrow."
+
+Change the threshold in Settings › Announcements ("More than 5.0 points", 1 to 20 in half points), or turn Big plays off. Big plays get a "BIG PLAY · 5.5 PTS" banner, count as big plays for the sound, and are marked BIG in the play log. Plays that lose points never count. The estimate is the play as ESPN first describes it; if ESPN later changes the yardage, MFL's final number can differ a little. If the league's rules can't be loaded, big plays turn off and the setting says why. They aren't available in scores-only mode.
 
 Pick a commentator in Settings or from the toolbar: six styles, from a steady American booth voice to a dry London one, each with its own pace, pitch and way of calling big plays ("TOUCHDOWN!" or a calmer read). The app uses the best installed voice for each and suggests downloading a Premium or Enhanced voice if only a standard one is available. Fine-tune adjusts speed and pitch or picks a specific system voice.
 
@@ -103,6 +110,7 @@ MFL_APIKEY=your-key swift run GameAnnouncer
 swift test                            # unit tests
 swift run gameannouncer-record --league ID  # record live API responses to Fixtures/ during games
 swift run gameannouncer-replay Fixtures/2026-W08 --franchise ID --speak   # replay recordings through the announcer
+swift run gameannouncer-replay Fixtures/2026-W13 --all-starters --big-only  # check big-play estimates against MFL
 swift run GameAnnouncer -demo YES     # fictional league; no network, saves no settings
 ```
 
@@ -119,7 +127,7 @@ for f in /tmp/shots/*.png; do sips -Z 1600 "$f" --out "docs/screenshots/$(basena
 
 ## Data sources
 
-- **MyFantasyLeague's [public API](https://api.myfantasyleague.com/2026/api_info):** league, rosters, players (including jersey numbers and ESPN IDs), injury designations and live fantasy scoring.
+- **MyFantasyLeague's [public API](https://api.myfantasyleague.com/2026/api_info):** league, rosters, players (including jersey numbers and ESPN IDs), the league's scoring rules, injury designations and live fantasy scoring.
 - **ESPN's public scoreboard and game summary endpoints:** NFL game state, play-by-play and live injury lists. These are undocumented and may change without notice.
 - **ESPN's team rosters** (`site.api.espn.com/apis/site/v2/sports/football/nfl/teams/{team}/roster`), for jersey numbers, which are more current than MFL's. Also undocumented and unofficial.
 - **ESPN's player news feed** (`site.api.espn.com/apis/fantasy/v2/games/ffl/news/players`), for the news popover. Also undocumented and unofficial.
