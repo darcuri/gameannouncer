@@ -118,6 +118,8 @@ log("recording week \(week) to \(writer.root.path(percentEncoded: false))")
 if let league = options.league {
     try writer.recordOnce("league-\(league)", try await mfl.league())
     try writer.recordOnce("projectedScores-\(league)", try await mfl.projectedScores(week: week))
+    // For valuing single plays (gameannouncer-replay --threshold). Best effort.
+    if let rules = try? await mfl.rules() { try writer.recordOnce("rules-\(league)", rules) }
 }
 try writer.recordOnce("players", try await mfl.players())
 
