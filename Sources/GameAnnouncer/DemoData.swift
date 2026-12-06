@@ -273,10 +273,19 @@ enum DemoData {
     // MARK: Play log (oldest first)
 
     private static func event(_ kind: GameEvent.Kind, _ game: GameState, team: GameState.Side?, offense: String? = nil,
-                              text: String = "", away: Int, home: Int, at time: Date) -> GameEvent {
+                              text: String = "", away: Int, home: Int, at time: Date,
+                              impacts: [FantasyImpact] = []) -> GameEvent {
         let play = text.isEmpty ? nil : Play(id: UUID().uuidString, sequence: 0, kind: .other, text: text,
                                              awayScore: away, homeScore: home, offenseTeamID: offense)
-        return GameEvent(kind: kind, game: game, team: team, play: play, awayScore: away, homeScore: home, observedAt: time)
+        return GameEvent(kind: kind, game: game, team: team, play: play, awayScore: away, homeScore: home, observedAt: time,
+                         impacts: impacts)
+    }
+
+    /// What a play was worth to a demo starter, as `PlayValuer` would put it with the demo
+    /// league's (made-up) rules: 0.1 a rushing or receiving yard, 1 a catch, 6 a touchdown.
+    private static func worth(_ id: String, mine: Bool, _ points: Double, _ role: PlayStats.Role,
+                              yards: Int, passer: String? = nil) -> FantasyImpact {
+        FantasyImpact(player: players.players[id]!, isMine: mine, points: points, role: role, yards: yards, passer: passer)
     }
 
     static var events: [GameEvent] {
@@ -294,12 +303,20 @@ enum DemoData {
                   away: 21, home: 24, at: at(15, 3)),
             event(.touchdown, sfSea, team: sfSea.home, offense: "25", text: "Kendrick Monroe 38 Yd Interception Return (Jason Kerr Kick)",
                   away: 21, home: 31, at: at(15, 4)),
+            event(.bigPlay, sfSea, team: sfSea.away, offense: "25",
+                  text: "(Shotgun) T.Grady pass deep right to J.Pierce to SEA 20 for 52 yards (K.Monroe).",
+                  away: 21, home: 31, at: at(15, 5),
+                  impacts: [worth("D04", mine: true, 6.2, .receiver, yards: 52, passer: "T.Grady")]),
+            event(.bigPlay, phiDal, team: phiDal.home, offense: "6",
+                  text: "J.Vance right end pushed ob at PHI 9 for 57 yards (E.Lindqvist).",
+                  away: 14, home: 14, at: at(15, 5),
+                  impacts: [worth("D22", mine: false, 5.7, .rusher, yards: 57)]),
             event(.fieldGoal, phiDal, team: phiDal.home, offense: "6", text: "Luis Navarro 44 Yd Field Goal",
                   away: 14, home: 17, at: at(15, 6)),
             event(.halftime, detGb, team: nil, away: 13, home: 10, at: at(15, 7)),
             event(.redZone, bufMia, team: bufMia.away, away: 17, home: 10, at: at(15, 8)),
             event(.touchdown, bufMia, team: bufMia.away, offense: "2", text: "Tyler Brooks 3 Yd Rush (Sam Ortiz Kick)",
-                  away: 17, home: 10, at: at(15, 9)),
+                  away: 17, home: 10, at: at(15, 9), impacts: [worth("D01", mine: true, 6.3, .rusher, yards: 3)]),
             event(.fumbleLost, phiDal, team: phiDal.home, offense: "21",
                   text: "M.Reyes pass short right to M.Hale to DAL 41 for 6 yards (E.Lindqvist). FUMBLES (E.Lindqvist), RECOVERED by DAL-E.Lindqvist at DAL 40.",
                   away: 14, home: 17, at: at(15, 10)),

@@ -50,7 +50,7 @@ final class Speaker {
     var isFineTuned: Bool { voiceIdentifier != nil || rateOverride != nil || pitchOverride != nil }
 
     init() {
-        let defaults = UserDefaults.standard
+        let defaults = LiveSession.settings
         let savedVoice = defaults.string(forKey: "voice")
         voiceIdentifier = savedVoice
         rateOverride = (defaults.object(forKey: "speechRate") as? NSNumber)?.floatValue

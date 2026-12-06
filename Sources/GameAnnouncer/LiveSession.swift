@@ -2,31 +2,22 @@ import Foundation
 import GameAnnouncerCore
 import Observation
 
-/// Event types the user can mute separately.
-enum SpokenCategory: String, CaseIterable, Identifiable {
-    case scoring, fieldGoals, turnovers, sacks, redZone, gameStatus
+/// Whether big plays can be called, and if not, why.
+enum BigPlayAvailability: Equatable {
+    case ready
+    case loading
+    /// Scores only: there are no starters to value plays for.
+    case noLeague
+    /// The league's scoring rules couldn't be loaded.
+    case unavailable(String)
 
-    var id: String { rawValue }
-
-    var label: String {
+    /// Shown under the Big plays toggle when it can't do anything.
+    var explanation: String? {
         switch self {
-        case .scoring: "Touchdowns & other scores"
-        case .fieldGoals: "Field goals"
-        case .turnovers: "Turnovers"
-        case .sacks: "Sacks"
-        case .redZone: "Red zone"
-        case .gameStatus: "Kickoff, half & final"
-        }
-    }
-
-    init(_ kind: GameEvent.Kind) {
-        switch kind {
-        case .fieldGoal: self = .fieldGoals
-        case .touchdown, .safety, .otherScore, .tryFailed, .twoPointGood, .scoreCorrection: self = .scoring
-        case .interception, .fumbleLost: self = .turnovers
-        case .sack: self = .sacks
-        case .redZone: self = .redZone
-        case .kickoff, .halftime, .final: self = .gameStatus
+        case .ready: nil
+        case .loading: "Loading the league's scoring rules…"
+        case .noLeague: "Big plays need a league: they're valued for your matchup's starters."
+        case let .unavailable(reason): reason
         }
     }
 }
@@ -60,15 +51,24 @@ final class LiveSession {
     /// separate demo copy of the app (`DemoLauncher`) rather than switching this one.
     static let isDemo = UserDefaults.standard.bool(forKey: "demo")
 
+    /// Where saved settings are read from. Demo mode reads an empty store instead, so the demo
+    /// and its screenshots look the same whatever the user has set. Launch flags such as
+    /// `-snapshotDir` and `-theme` are still seen, because every store includes them.
+    static let settings: UserDefaults = {
+        guard isDemo, let empty = UserDefaults(suiteName: "GameAnnouncer.demo") else { return .standard }
+        empty.removePersistentDomain(forName: "GameAnnouncer.demo")
+        return empty
+    }()
+
     // MARK: Settings (persisted, except in demo mode)
 
     /// A league, scores only, or not chosen yet (the setup screen). Saved as "leagueID",
     /// "franchiseID" and "scoresOnly".
     var mode: LeagueMode = isDemo
         ? .league(id: "DEMO", franchiseID: DemoData.myFranchise)
-        : LeagueMode(leagueID: UserDefaults.standard.string(forKey: "leagueID"),
-                     franchiseID: UserDefaults.standard.string(forKey: "franchiseID"),
-                     scoresOnly: UserDefaults.standard.bool(forKey: "scoresOnly")) {
+        : LeagueMode(leagueID: LiveSession.settings.string(forKey: "leagueID"),
+                     franchiseID: LiveSession.settings.string(forKey: "franchiseID"),
+                     scoresOnly: LiveSession.settings.bool(forKey: "scoresOnly")) {
         didSet {
             Self.save(mode.leagueID, "leagueID")
             Self.save(mode.franchiseID, "franchiseID")
@@ -77,44 +77,63 @@ final class LiveSession {
     }
     var leagueID: String? { mode.leagueID }
     var franchiseID: String? { mode.franchiseID }
-    var scope = FantasyContext.Scope(rawValue: UserDefaults.standard.string(forKey: "scope") ?? "") ?? .myGames {
+    var scope = FantasyContext.Scope(rawValue: LiveSession.settings.string(forKey: "scope") ?? "") ?? .myGames {
         didSet { Self.save(scope.rawValue, "scope") }
     }
-    var muted = isDemo || UserDefaults.standard.bool(forKey: "muted") {
+    var muted = isDemo || LiveSession.settings.bool(forKey: "muted") {
         didSet {
             Self.save(muted, "muted")
             if muted { speaker.stop() }
         }
     }
-    var mutedCategories = Set((UserDefaults.standard.stringArray(forKey: "mutedCategories") ?? []).compactMap(SpokenCategory.init)) {
+    var mutedCategories = Set((LiveSession.settings.stringArray(forKey: "mutedCategories") ?? []).compactMap(SpokenCategory.init)) {
         didSet { Self.save(mutedCategories.map(\.rawValue), "mutedCategories") }
     }
 
+    /// A play is big when it's worth more than this many fantasy points to a starter in my
+    /// matchup (strictly more: exactly 5.0 isn't big at the default).
+    var bigPlayThreshold = (LiveSession.settings.object(forKey: "bigPlayThreshold") as? NSNumber)?.doubleValue ?? 5 {
+        didSet {
+            Self.save(bigPlayThreshold, "bigPlayThreshold")
+            rebuildValuer()
+        }
+    }
+
+    /// The Settings preset the current toggles and scope match.
+    var announcementPreset: AnnouncementPreset {
+        get { AnnouncementPreset.matching(muted: mutedCategories, scope: scope) }
+        set {
+            let applied = newValue.apply(muted: mutedCategories, scope: scope)
+            mutedCategories = applied.muted
+            scope = applied.scope
+        }
+    }
+
     /// "#17" next to player names.
-    var showJerseyNumbers = isDemo || UserDefaults.standard.object(forKey: "showJerseyNumbers") as? Bool ?? true {
+    var showJerseyNumbers = isDemo || LiveSession.settings.object(forKey: "showJerseyNumbers") as? Bool ?? true {
         didSet { Self.save(showJerseyNumbers, "showJerseyNumbers") }
     }
 
     /// ESPN headshots with a game-state ring in player rows. Off brings back the plain rows.
-    var showHeadshots = isDemo || UserDefaults.standard.object(forKey: "showHeadshots") as? Bool ?? true {
+    var showHeadshots = isDemo || LiveSession.settings.object(forKey: "showHeadshots") as? Bool ?? true {
         didSet { Self.save(showHeadshots, "showHeadshots") }
     }
 
     /// The Live Calls column beside Fantasy Games and NFL Games.
-    var showTicker = isDemo || UserDefaults.standard.object(forKey: "showTicker") as? Bool ?? true {
+    var showTicker = isDemo || LiveSession.settings.object(forKey: "showTicker") as? Bool ?? true {
         didSet { Self.save(showTicker, "showTicker") }
     }
 
     /// The sound played before a call, and which calls get it.
-    var stingerSound = StingerSound(rawValue: UserDefaults.standard.string(forKey: "stingerSound") ?? "") ?? .off {
+    var stingerSound = StingerSound(rawValue: LiveSession.settings.string(forKey: "stingerSound") ?? "") ?? .off {
         didSet { Self.save(stingerSound.rawValue, "stingerSound") }
     }
-    var stingerPolicy = StingerPolicy(rawValue: UserDefaults.standard.string(forKey: "stingerPolicy") ?? "") ?? .bigPlays {
+    var stingerPolicy = StingerPolicy(rawValue: LiveSession.settings.string(forKey: "stingerPolicy") ?? "") ?? .bigPlays {
         didSet { Self.save(stingerPolicy.rawValue, "stingerPolicy") }
     }
 
     /// Keeps the display from sleeping while at least one game is live or at halftime.
-    var keepDisplayAwake = UserDefaults.standard.bool(forKey: "keepDisplayAwake") {
+    var keepDisplayAwake = LiveSession.settings.bool(forKey: "keepDisplayAwake") {
         didSet {
             Self.save(keepDisplayAwake, "keepDisplayAwake")
             updateKeepAwake()
@@ -122,7 +141,7 @@ final class LiveSession {
     }
 
     /// Appearance: Automatic, Light, Dark, the high-contrast pair, or Midnight.
-    var theme = AppTheme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .automatic {
+    var theme = AppTheme(rawValue: LiveSession.settings.string(forKey: "theme") ?? "") ?? .automatic {
         didSet {
             Self.save(theme.rawValue, "theme")
             theme.apply()
@@ -154,14 +173,15 @@ final class LiveSession {
     private(set) var unread = UnreadCounts()
 
     private func noteUnread(_ event: GameEvent) {
-        unread.noteLogged(event.kind, viewingPlays: selectedTab == .plays, viewingScores: selectedTab == .nfl)
+        unread.noteLogged(event.kind, isBig: event.isBig, viewingPlays: selectedTab == .plays,
+                          viewingScores: selectedTab == .nfl, viewingFantasy: selectedTab == .fantasy)
     }
 
     private func clearUnread(for tab: RootTab) {
         switch tab {
         case .plays: unread.plays = 0
         case .nfl: unread.scores = 0
-        case .fantasy: break
+        case .fantasy: unread.bigPlays = 0
         }
     }
 
@@ -237,6 +257,10 @@ final class LiveSession {
     private(set) var feedHealth = isDemo ? FeedHealth.demo : FeedHealth()
     /// The latest big play in scope. Shown even when muted, since mute only stops speech.
     private(set) var banner: BigPlayBanner?
+    /// Whether plays can be valued for big-play calls, which needs the league's scoring rules.
+    var bigPlayAvailability: BigPlayAvailability { mode.hasLeague ? rulesAvailability : .noLeague }
+    private var rulesAvailability: BigPlayAvailability = isDemo ? .ready : .loading
+    private var scoringRules: ScoringRules?
 
     let speaker = Speaker()
 
@@ -305,6 +329,8 @@ final class LiveSession {
         loop = nil
         endKeepAwake()
         differ = EventDiffer()
+        scoringRules = nil
+        rulesAvailability = Self.isDemo ? .ready : .loading
         injuries = InjuryTracker()
         injuriesFetched = nil
         feedHealth = Self.isDemo ? FeedHealth.demo : FeedHealth()
@@ -386,6 +412,8 @@ final class LiveSession {
             players = db.applying(jerseys)
             names = PlayerNames(db)
             errorMessage = nil
+            await loadRules(client: client, leagueID: leagueID, year: year)
+            guard !Task.isCancelled else { return false }
         } catch MFLAuthError.signInRequired(let message) {
             guard !Task.isCancelled else { return false }
             stopForSignIn(message)
@@ -486,6 +514,7 @@ final class LiveSession {
             refreshJerseysIfNeeded(live: live, now: now)
             if let franchiseID, let players {
                 context = FantasyContext(franchiseID: franchiseID, liveScoring: live, players: players)
+                rebuildValuer()
             }
             // Best effort: the page is HTML, and private leagues may not serve it to the app.
             // Keep the last breakdowns rather than flagging every refresh as partial.
@@ -516,20 +545,23 @@ final class LiveSession {
     private func record(_ event: GameEvent) {
         let involvement = context?.involvement(in: event) ?? []
         let relevant = context?.isRelevant(event, scope: effectiveScope) ?? true
-        let speak = relevant && !muted && !mutedCategories.contains(SpokenCategory(event.kind))
+        let speak = relevant && !muted && SpokenCategory.isSpoken(event, muted: mutedCategories)
         let text = Announcement.text(for: event, names: names, style: speaker.style)
         log.insert(LogEntry(time: event.observedAt, event: event, text: text,
                             involvesMine: involvement.contains(where: \.isMine),
                             involvesOpponent: involvement.contains { !$0.isMine },
                             spoken: speak), at: 0)
         noteUnread(event)
-        if speak { speaker.say(text, stinger: stinger(for: event.kind)) }
+        if speak { speaker.say(text, stinger: stinger(for: event)) }
         if relevant, let entry = log.first { showBanner(for: entry) }
     }
 
     private func showBanner(for entry: LogEntry) {
-        guard let label = Announcement.bannerLabel(for: entry.event.kind) else { return }
-        let banner = BigPlayBanner(kind: entry.event.kind, label: label, text: entry.text,
+        let event = entry.event
+        guard let label = Announcement.bannerLabel(for: event) else { return }
+        // A big field goal or sack has no banner style of its own: it shows as a big play.
+        let kind = Announcement.bannerLabel(for: event.kind) == nil ? .bigPlay : event.kind
+        let banner = BigPlayBanner(kind: kind, label: label, text: entry.text,
                                    mine: entry.involvesMine, opp: entry.involvesOpponent)
         self.banner = banner
         bannerDismissal?.cancel()
@@ -541,9 +573,9 @@ final class LiveSession {
         }
     }
 
-    /// The stinger for a call of this kind, per the settings. Never in demo mode.
-    private func stinger(for kind: GameEvent.Kind) -> StingerSound? {
-        guard !Self.isDemo, StingerPolicy.shouldPlay(sound: stingerSound, policy: stingerPolicy, kind: kind) else { return nil }
+    /// The stinger for a call, per the settings: big plays count as big plays. Never in demo mode.
+    private func stinger(for event: GameEvent) -> StingerSound? {
+        guard !Self.isDemo, StingerPolicy.shouldPlay(sound: stingerSound, policy: stingerPolicy, event: event) else { return nil }
         return stingerSound
     }
 
@@ -555,7 +587,7 @@ final class LiveSession {
         speaker.stop()
         showBanner(for: LogEntry(time: .now, event: event, text: text, involvesMine: false,
                                  involvesOpponent: false, spoken: true))
-        speaker.say(text, stinger: stinger(for: event.kind))
+        speaker.say(text, stinger: stinger(for: event))
     }
 
     /// Says a logged play again, muted or not, since the user asked for it.
@@ -567,6 +599,50 @@ final class LiveSession {
     func dismissBanner() {
         bannerDismissal?.cancel()
         banner = nil
+    }
+
+    // MARK: Scoring rules (big plays)
+
+    /// The league's scoring rules, cached on disk per league and year for a day. On failure
+    /// big plays quietly stay off and Settings says why; nothing else depends on them.
+    private func loadRules(client: MFLClient, leagueID: String, year: Int) async {
+        let dir = URL.applicationSupportDirectory.appending(path: "GameAnnouncer")
+        let file = dir.appending(path: "rules-\(leagueID)-\(year).json")
+        let attributes = try? FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))
+        if let modified = attributes?[.modificationDate] as? Date, modified.timeIntervalSinceNow > -86_400,
+           let data = try? Data(contentsOf: file), let rules = try? ScoringRules(json: data) {
+            useRules(rules)
+            return
+        }
+        do {
+            let data = try await client.rules()
+            let rules = try ScoringRules(json: data)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try? data.write(to: file)
+            useRules(rules)
+        } catch {
+            // A stale copy beats nothing.
+            if let data = try? Data(contentsOf: file), let rules = try? ScoringRules(json: data) {
+                useRules(rules)
+            } else {
+                rulesAvailability = .unavailable("Couldn't load the league's scoring rules, so big plays are off.")
+            }
+        }
+    }
+
+    private func useRules(_ rules: ScoringRules) {
+        scoringRules = rules
+        rulesAvailability = .ready
+        rebuildValuer()
+    }
+
+    /// Big plays are valued for the current starters at the current threshold.
+    private func rebuildValuer() {
+        guard let scoringRules, let context else {
+            differ.valuer = nil
+            return
+        }
+        differ.valuer = PlayValuer(rules: scoringRules, context: context, names: names, threshold: bigPlayThreshold)
     }
 
     // MARK: Player database cache
@@ -624,6 +700,7 @@ final class LiveSession {
         players = updated
         if let franchiseID, let liveScoring {
             context = FantasyContext(franchiseID: franchiseID, liveScoring: liveScoring, players: updated)
+            rebuildValuer()
         }
     }
 

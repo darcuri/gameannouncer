@@ -18,10 +18,12 @@ public enum PlayFilter: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// `mine` also includes plays by my opponents' starters, since both matter to the matchup.
+    /// `scores` includes big plays: they move the fantasy score, and the "Scores only"
+    /// announcement preset keeps them too.
     public func matches(kind: GameEvent.Kind, involvesMine: Bool, involvesOpponent: Bool) -> Bool {
         switch self {
         case .all: true
-        case .scores: kind.isScoreEntry
+        case .scores: kind.isScoreEntry || kind == .bigPlay
         case .turnoversAndSacks: kind == .interception || kind == .fumbleLost || kind == .sack
         case .redZone: kind == .redZone
         case .mine: involvesMine || involvesOpponent
@@ -63,6 +65,7 @@ extension GameEvent.Kind {
         case .halftime: "HALF"
         case .final: "FINAL"
         case .scoreCorrection: "FIX"
+        case .bigPlay: "BIG"
         }
     }
 }
@@ -71,16 +74,23 @@ extension GameEvent.Kind {
 public struct UnreadCounts: Sendable, Equatable {
     public var plays = 0
     public var scores = 0
+    /// Big plays (and scores worth more than the threshold) for the Fantasy Games tab: they
+    /// move a fantasy score before MFL's next batch does.
+    public var bigPlays = 0
 
-    public init(plays: Int = 0, scores: Int = 0) {
+    public init(plays: Int = 0, scores: Int = 0, bigPlays: Int = 0) {
         self.plays = plays
         self.scores = scores
+        self.bigPlays = bigPlays
     }
 
-    /// `viewingPlays` / `viewingScores`: that tab is on screen, so there's nothing to catch up on.
-    public mutating func noteLogged(_ kind: GameEvent.Kind, viewingPlays: Bool, viewingScores: Bool) {
+    /// `viewingPlays` / `viewingScores` / `viewingFantasy`: that tab is on screen, so there's
+    /// nothing to catch up on.
+    public mutating func noteLogged(_ kind: GameEvent.Kind, isBig: Bool = false, viewingPlays: Bool,
+                                    viewingScores: Bool, viewingFantasy: Bool = false) {
         if !viewingPlays { plays += 1 }
         if kind.isScoringPlay, !viewingScores { scores += 1 }
+        if isBig, !viewingFantasy { bigPlays += 1 }
     }
 }
 

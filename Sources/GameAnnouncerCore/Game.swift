@@ -326,11 +326,21 @@ public struct Play: Sendable, Equatable {
     public var offenseTeamID: String?
     public var isTurnover: Bool
     public var wallclock: Date?
+    /// ESPN's play-by-play text. Scoring plays show ESPN's summary in `text` ("Tee Higgins 17 Yd
+    /// pass from Joe Burrow (Evan McPherson Kick)"), which loses tacklers, laterals and reviews,
+    /// so valuing a play reads this instead. Nil when it's the same as `text`.
+    public var rawText: String?
+    /// ESPN's yardage for the play's main stat: rush or reception yards, sack loss, kick distance.
+    public var statYardage: Int?
+
+    /// The play-by-play text, as called: `rawText` when there is one, else `text`.
+    public var callText: String { rawText ?? text }
 
     public init(
         id: String, sequence: Int, kind: PlayKind, text: String = "",
         awayScore: Int = 0, homeScore: Int = 0, period: Int = 1, clock: String = "",
-        offenseTeamID: String? = nil, isTurnover: Bool = false, wallclock: Date? = nil
+        offenseTeamID: String? = nil, isTurnover: Bool = false, wallclock: Date? = nil,
+        rawText: String? = nil, statYardage: Int? = nil
     ) {
         self.id = id
         self.sequence = sequence
@@ -343,5 +353,7 @@ public struct Play: Sendable, Equatable {
         self.offenseTeamID = offenseTeamID
         self.isTurnover = isTurnover
         self.wallclock = wallclock
+        self.rawText = rawText
+        self.statYardage = statYardage
     }
 }

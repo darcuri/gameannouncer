@@ -101,6 +101,17 @@ public actor MFLClient {
         return String(decoding: data, as: UTF8.self)
     }
 
+    /// The league's scoring rules (`ScoringRules`): per position group, an event code such as
+    /// "PY", a range and points. Changes rarely; cache it.
+    public func rules() async throws -> Data {
+        try await export(type: "rules", params: [:])
+    }
+
+    /// What every rule code means ("PY": "Passing Yards"). The same for every league.
+    public func allRules() async throws -> Data {
+        try await export(type: "allRules", params: [:], host: Self.apiHost, league: false)
+    }
+
     public func projectedScores(week: Int) async throws -> Data {
         try await export(type: "projectedScores", params: ["W": String(week)])
     }

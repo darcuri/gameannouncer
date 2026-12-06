@@ -36,7 +36,7 @@ struct RootView: View {
                 TabView(selection: $session.selectedTab) {
                     if session.mode.hasLeague {
                         FantasyGamesView()
-                            .tabItem { Text("Fantasy Games") }
+                            .tabItem { Text(tabTitle("Fantasy Games", session.unread.bigPlays)) }
                             .tag(RootTab.fantasy)
                     }
                     NFLGamesView()

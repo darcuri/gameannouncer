@@ -39,6 +39,12 @@ public enum StingerPolicy: String, Sendable, CaseIterable, Identifiable {
         case .bigPlays: return Announcement.bannerLabel(for: kind) != nil
         }
     }
+
+    /// The same for a whole event: one worth more than the big-play threshold to someone in
+    /// my matchup is a big play, whatever its kind.
+    public static func shouldPlay(sound: StingerSound, policy: StingerPolicy, event: GameEvent) -> Bool {
+        shouldPlay(sound: sound, policy: policy, kind: event.kind) || (sound != .off && event.isBig)
+    }
 }
 
 // MARK: Synthesized sounds

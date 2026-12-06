@@ -31,7 +31,7 @@ enum Snapshots {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // `-theme midnight` (or any theme) names the files after the theme.
         let appearance = UserDefaults.standard.string(forKey: "snapshotAppearance")
-            ?? UserDefaults.standard.string(forKey: "theme")
+            ?? LiveSession.settings.string(forKey: "theme")
             ?? (NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? "dark" : "light")
 
         // With no league or scores-only mode chosen there's no update to wait for: capture the
