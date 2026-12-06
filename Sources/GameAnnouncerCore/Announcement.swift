@@ -163,6 +163,9 @@ public enum Announcement {
               let passer = match.output[1].substring,
               let defender = match.output[2].substring
         else { return "Interception, \(teamName)." }
+        if let fumbled = interceptionFumbled(text, defense: defense, offense: offense, names: names) {
+            return "Interception, \(teamName), \(expand(defender, defense, names)) picks off \(expand(passer, offense, names)), \(fumbled)"
+        }
         return "Interception, \(teamName), \(expand(defender, defense, names)) picks off \(expand(passer, offense, names))."
     }
 
@@ -172,32 +175,71 @@ public enum Announcement {
 
     /// "Fumble, Javonte Williams fumbles and is recovered by Arizona Cardinals Baron Browning."
     static func fumble(_ event: GameEvent, defense: GameState.Side?, offense: GameState.Side?, names: PlayerNames?) -> String {
-        let teamName = defense.map(fullName) ?? "the defense"
         guard let text = event.play.map(finalCall), let fumbles = text.range(of: "FUMBLES") else {
-            return "Fumble, recovered by \(teamName)."
+            return "Fumble, recovered by \(defense.map(fullName) ?? "the defense")."
         }
-        // The fumbler is the last ball carrier named before FUMBLES; tacklers are in
-        // parentheses or brackets, so drop those first.
-        let lead = text[..<fumbles.lowerBound].replacing(bracketedPattern, with: "")
-        let fumbler = lead.matches(of: playerPattern).last.map { expand(lead[$0.range], offense, names) }
-
-        var recoverer: String?
-        if let match = text[fumbles.upperBound...].firstMatch(of: recoveredPattern),
-           let name = match.output[1].substring {
-            recoverer = expand(name, defense, names)
+        // An interception the defender then fumbles is filed as the offense's play, but the
+        // defender is the one who fumbled: "Interception, …, then fumbles. Recovered by …"
+        if let interception = text[..<fumbles.lowerBound].firstMatch(of: interceptionPattern),
+           let passer = interception.output[1].substring, let defender = interception.output[2].substring,
+           let fumbled = interceptionFumbled(text, defense: defense, offense: offense, names: names) {
+            let teamName = defense.map(fullName) ?? "the defense"
+            return "Interception, \(teamName), \(expand(defender, defense, names)) picks off \(expand(passer, offense, names)), \(fumbled)"
         }
-
-        let who = fumbler.map { "\($0) fumbles" } ?? "Fumble"
-        let by = recoverer.map { "\(teamName) \($0)" } ?? teamName
-        return fumbler == nil ? "Fumble, recovered by \(by)." : "Fumble, \(who) and is recovered by \(by)."
+        // The team after "RECOVERED by" wins; without one, assume the defense recovered.
+        let recovering = recoveringSide(text[fumbles.upperBound...], defense: defense, offense: offense) ?? defense
+        let fumbling = recovering == offense ? defense : offense
+        let teamName = recovering.map(fullName) ?? "the defense"
+        let fumbler = fumblerName(text[..<fumbles.lowerBound], fumbling, names)
+        let by = recovererName(text[fumbles.upperBound...], recovering, names).map { "\(teamName) \($0)" } ?? teamName
+        return fumbler == nil ? "Fumble, recovered by \(by)." : "Fumble, \(fumbler!) fumbles and is recovered by \(by)."
     }
+
+    /// For an interception whose returner fumbles: "then fumbles. Recovered by New York Giants
+    /// Chris Manhertz." Nil when nobody fumbled after the pick.
+    private static func interceptionFumbled(_ text: String, defense: GameState.Side?, offense: GameState.Side?,
+                                            names: PlayerNames?) -> String? {
+        guard let picked = text.range(of: "INTERCEPTED"),
+              let fumbles = text.range(of: "FUMBLES", range: picked.upperBound..<text.endIndex)
+        else { return nil }
+        let after = text[fumbles.upperBound...]
+        // The intercepting team holds the ball, so the other side recovering is the usual case.
+        let recovering = recoveringSide(after, defense: defense, offense: offense) ?? offense
+        let teamName = recovering.map(fullName) ?? "the offense"
+        let by = recovererName(after, recovering, names).map { "\(teamName) \($0)" } ?? teamName
+        return recovering == defense ? "fumbles, and \(by) recovers." : "then fumbles. Recovered by \(by)."
+    }
+
+    /// The fumbler is the last ball carrier named before FUMBLES; tacklers are in
+    /// parentheses or brackets, so drop those first.
+    private static func fumblerName(_ lead: Substring, _ side: GameState.Side?, _ names: PlayerNames?) -> String? {
+        let lead = lead.replacing(bracketedPattern, with: "")
+        return lead.matches(of: playerPattern).last.map { expand(lead[$0.range], side, names) }
+    }
+
+    private static func recovererName(_ after: Substring, _ side: GameState.Side?, _ names: PlayerNames?) -> String? {
+        guard let name = after.firstMatch(of: recoveredPattern)?.output[2].substring else { return nil }
+        return expand(name, side, names)
+    }
+
+    /// Which side the "RECOVERED by NYG-…" prefix names. Play text has its own codes for a few
+    /// teams ("BLT", "CLV", "ARZ", "HST"), so those are mapped too.
+    private static func recoveringSide(_ after: Substring, defense: GameState.Side?, offense: GameState.Side?) -> GameState.Side? {
+        guard let code = after.firstMatch(of: recoveredPattern)?.output[1].substring.map(String.init) else { return nil }
+        let team = playTextCodes[code] ?? code
+        return [defense, offense].compactMap { $0 }.first {
+            [$0.abbreviation, $0.team.code, $0.team.espnAbbreviation].contains(team)
+        }
+    }
+
+    private static let playTextCodes = ["BLT": "BAL", "CLV": "CLE", "ARZ": "ARI", "HST": "HOU"]
 
     nonisolated(unsafe) private static let bracketedPattern = try! Regex(#"\([^)]*\)|\[[^\]]*\]"#)
     // ESPN's abbreviated names: "J.Williams", "Ja.Smith", "A.St. Brown"
     nonisolated(unsafe) private static let playerPattern = try! Regex(#"\b[A-Z][a-zA-Z]*\.[A-Z][\w'-]+"#)
     // "RECOVERED by DAL-J.Mitchell at ARZ -2." (case varies; team prefix optional)
     nonisolated(unsafe) private static let recoveredPattern =
-        try! Regex(#"(?i:recovered) by (?:[A-Z]{2,4}-)?([A-Z][a-zA-Z]*\.[A-Z][\w'-]+)"#)
+        try! Regex(#"(?i:recovered) by (?:([A-Z]{2,4})-)?([A-Z][a-zA-Z]*\.[A-Z][\w'-]+)"#)
 
     /// After a replay review ESPN keeps the original call and appends the corrected one
     /// ("…the play was REVERSED.(Shotgun) J.Allen pass…"); only the last call counts.
