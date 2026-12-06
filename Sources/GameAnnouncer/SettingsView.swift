@@ -33,7 +33,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .commentator: CGSize(width: 600, height: 640)
         case .announcements: CGSize(width: 520, height: 440)
         case .league: CGSize(width: 520, height: 230)
-        case .display: CGSize(width: 520, height: 200)
+        case .display: CGSize(width: 520, height: 260)
         }
     }
 }
@@ -98,6 +98,9 @@ private struct SettingsPaneView: View {
                 }
             case .display:
                 Section("Display") {
+                    Picker("Appearance", selection: $session.theme) {
+                        ForEach(AppTheme.allCases) { Text($0.label).tag($0) }
+                    }
                     Toggle("Show jersey numbers", isOn: $session.showJerseyNumbers)
                     Toggle("Show player headshots", isOn: $session.showHeadshots)
                     Toggle("Show the Live Calls column", isOn: $session.showTicker)

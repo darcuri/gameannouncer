@@ -27,7 +27,9 @@ struct GameAnnouncerApp: App {
             NSApplication.shared.applicationIconImage = AppIcon.image()
         }
         Snapshots.applyAppearance()
-        _session = State(initialValue: LiveSession())
+        let session = LiveSession()
+        session.theme.apply()
+        _session = State(initialValue: session)
     }
 
     /// GameAnnouncer.app keeps its settings under its bundle ID, while `swift run` builds use the
@@ -39,7 +41,7 @@ struct GameAnnouncerApp: App {
               unbundled.string(forKey: "leagueID") != nil
         else { return }
         for key in ["leagueID", "franchiseID", "scope", "muted", "mutedCategories", "voice", "showJerseyNumbers",
-                    "showHeadshots", "persona", "speechRate", "speechPitch", "showTicker"] {
+                    "showHeadshots", "persona", "speechRate", "speechPitch", "showTicker", "theme"] {
             if let value = unbundled.object(forKey: key) { defaults.set(value, forKey: key) }
         }
     }
@@ -48,6 +50,8 @@ struct GameAnnouncerApp: App {
         WindowGroup("GameAnnouncer") {
             RootView()
                 .environment(session)
+                .environment(\.midnight, session.theme.isMidnight)
+                .themedWindowBackground()
                 .frame(minWidth: 960, minHeight: 620)
                 .onAppear { NSApplication.shared.activate() }
         }

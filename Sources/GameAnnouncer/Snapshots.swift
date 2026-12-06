@@ -19,11 +19,18 @@ enum Snapshots {
         }
     }
 
+    /// True when `-snapshotAppearance light|dark` is forcing the appearance.
+    static var overridesAppearance: Bool {
+        ["light", "dark"].contains(UserDefaults.standard.string(forKey: "snapshotAppearance"))
+    }
+
     static func runIfRequested(_ session: LiveSession, openSettings: () -> Void) async {
         guard let dir = UserDefaults.standard.string(forKey: "snapshotDir") else { return }
         let folder = URL(filePath: dir)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // `-theme midnight` (or any theme) names the files after the theme.
         let appearance = UserDefaults.standard.string(forKey: "snapshotAppearance")
+            ?? UserDefaults.standard.string(forKey: "theme")
             ?? (NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? "dark" : "light")
 
         while session.lastUpdate == nil {

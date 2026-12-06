@@ -95,6 +95,14 @@ final class LiveSession {
         didSet { Self.save(showTicker, "showTicker") }
     }
 
+    /// Appearance: Automatic, Light, Dark, the high-contrast pair, or Midnight.
+    var theme = AppTheme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .automatic {
+        didSet {
+            Self.save(theme.rawValue, "theme")
+            theme.apply()
+        }
+    }
+
     private static func save(_ value: Any?, _ key: String) {
         guard !isDemo else { return }
         UserDefaults.standard.set(value, forKey: key)

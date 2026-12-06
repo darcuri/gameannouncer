@@ -45,7 +45,7 @@ struct TickerView: View {
                 }
             }
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .themedPanel()
         .onAppear { noteNewEntries(highlight: false) }
         .onChange(of: session.log.first?.id) { noteNewEntries(highlight: true) }
     }
