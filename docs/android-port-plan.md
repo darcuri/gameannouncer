@@ -65,4 +65,10 @@ Skipped: a big-play announcement based on fantasy points (#10). Valuing a single
 
 ## Found along the way
 
-ARCHITECTURE.md says MFL live scoring updates "within about 30 seconds". In the 2026-W08 recordings, player scores changed only in batches about every 200 seconds. The file changes every poll, but only because of game clocks. The doc should be corrected.
+ARCHITECTURE.md said MFL live scoring updates "within about 30 seconds". In the 2026-W08 recordings, player scores changed only in batches about every 200 seconds. The file changes every poll, but only because of game clocks. Corrected in the second batch.
+
+## Second batch
+
+Built after the first six shipped (PR #5): #3 team monograms, #4 themes, #6 unread counts on tabs, #8 sound before a call, #12 Test Live Call, #20 play log filters, #21 play log cards, #23 scores only (no league), #24 Try the Demo, #25 MFL sign-in in the Keychain, #26 Settings panes, #27 keep display awake, #28 feed health.
+
+Still open: #16 several leagues at once, #17 CONFLICT tag (needs #16), #18 Best Ball. Skipped: #9, #10, #14, #19, #29.

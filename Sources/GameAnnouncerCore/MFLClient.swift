@@ -14,18 +14,43 @@ public actor MFLClient {
     private var lastRequest: ContinuousClock.Instant?
     private var backoffUntil: ContinuousClock.Instant?
 
+    /// `apiKey` is MFL's per-league APIKEY; `userCookie` is the `MFL_USER_ID` value from
+    /// `login`. The API key wins: with one, the cookie isn't sent.
     public init(
         year: Int,
         leagueID: String?,
         apiKey: String? = nil,
+        userCookie: String? = nil,
         userAgent: String,
         minSpacing: Duration = .milliseconds(1100)
     ) {
         self.year = year
         self.leagueID = leagueID
         self.apiKey = apiKey
-        self.http = HTTP(userAgent: userAgent)
+        self.http = HTTP(userAgent: userAgent, cookie: Self.cookieHeader(apiKey: apiKey, userCookie: userCookie))
         self.minSpacing = minSpacing
+    }
+
+    /// The `Cookie` header for a sign-in cookie, unless an API key is in use. MFL's cookie is
+    /// Base64, and its docs say to URL-escape `+`, `/` and `=` when sending it back.
+    static func cookieHeader(apiKey: String?, userCookie: String?) -> String? {
+        guard apiKey == nil, let userCookie, !userCookie.isEmpty else { return nil }
+        let escaped = userCookie
+            .replacingOccurrences(of: "+", with: "%2B")
+            .replacingOccurrences(of: "/", with: "%2F")
+            .replacingOccurrences(of: "=", with: "%3D")
+        return "\(MFLLogin.cookieName)=\(escaped)"
+    }
+
+    // MARK: Sign-in
+
+    /// Signs in and returns the `MFL_USER_ID` cookie value. The password goes only in the
+    /// HTTPS POST body; it isn't kept.
+    public static func login(year: Int, username: String, password: String, userAgent: String) async throws -> String {
+        let http = HTTP(userAgent: userAgent)
+        let data = try await http.send(MFLLogin.request(year: year, username: username, password: password,
+                                                        userAgent: userAgent))
+        return try MFLLogin.cookie(fromResponse: data)
     }
 
     // MARK: Site-wide (api host)
@@ -72,7 +97,7 @@ public actor MFLClient {
         var items = [URLQueryItem(name: "L", value: leagueID), URLQueryItem(name: "W", value: String(week))]
         if let apiKey { items.append(URLQueryItem(name: "APIKEY", value: apiKey)) }
         let url = (leagueHost ?? Self.apiHost).appending(path: "\(year)/live_scoring_summary").appending(queryItems: items)
-        let data = try await throttled { try await self.http.get(url) }
+        let data = try await throttled { try await self.authorized { try await self.http.get(url) } }
         return String(decoding: data, as: UTF8.self)
     }
 
@@ -98,7 +123,18 @@ public actor MFLClient {
         items += params.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
         let base = host ?? leagueHost ?? Self.apiHost
         let url = base.appending(path: "\(year)/export").appending(queryItems: items)
-        return try await throttled { try await self.http.get(url) }
+        let data = try await throttled { try await self.authorized { try await self.http.get(url) } }
+        try MFLExportError.check(data)
+        return data
+    }
+
+    /// Reports refused requests as `MFLAuthError.signInRequired`.
+    private func authorized(_ body: @Sendable () async throws -> Data) async throws -> Data {
+        do {
+            return try await body()
+        } catch let FetchError.http(status, _) where status == 401 || status == 403 {
+            throw MFLAuthError.signInRequired("HTTP \(status)")
+        }
     }
 
     private func throttled<T: Sendable>(_ body: @Sendable () async throws -> T) async throws -> T {

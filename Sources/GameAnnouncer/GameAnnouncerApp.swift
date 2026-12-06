@@ -20,26 +20,30 @@ struct GameAnnouncerApp: App {
 
         let bundled = Bundle.main.bundleURL.pathExtension == "app"
         if bundled {
-            Self.adoptUnbundledSettings()
+            // The demo saves nothing, this included.
+            if !LiveSession.isDemo { Self.adoptUnbundledSettings() }
         } else {
             // `swift run` has no bundle: ask for a normal Dock app and supply the icon.
             NSApplication.shared.setActivationPolicy(.regular)
             NSApplication.shared.applicationIconImage = AppIcon.image()
         }
         Snapshots.applyAppearance()
-        _session = State(initialValue: LiveSession())
+        let session = LiveSession()
+        session.theme.apply()
+        _session = State(initialValue: session)
     }
 
     /// GameAnnouncer.app keeps its settings under its bundle ID, while `swift run` builds use the
     /// "GameAnnouncer" domain. On the bundled app's first launch, copy the league setup across.
     private static func adoptUnbundledSettings() {
         let defaults = UserDefaults.standard
-        guard defaults.string(forKey: "leagueID") == nil,
+        guard defaults.string(forKey: "leagueID") == nil, !defaults.bool(forKey: "scoresOnly"),
               let unbundled = UserDefaults(suiteName: "GameAnnouncer"),
-              unbundled.string(forKey: "leagueID") != nil
+              unbundled.string(forKey: "leagueID") != nil || unbundled.bool(forKey: "scoresOnly")
         else { return }
-        for key in ["leagueID", "franchiseID", "scope", "muted", "mutedCategories", "voice", "showJerseyNumbers",
-                    "showHeadshots", "persona", "speechRate", "speechPitch", "showTicker"] {
+        for key in ["leagueID", "franchiseID", "scoresOnly", "scope", "muted", "mutedCategories", "voice",
+                    "showJerseyNumbers", "showHeadshots", "persona", "speechRate", "speechPitch", "showTicker",
+                    "theme", "stingerSound", "stingerPolicy", "keepDisplayAwake"] {
             if let value = unbundled.object(forKey: key) { defaults.set(value, forKey: key) }
         }
     }
@@ -48,15 +52,27 @@ struct GameAnnouncerApp: App {
         WindowGroup("GameAnnouncer") {
             RootView()
                 .environment(session)
+                .environment(\.midnight, session.theme.isMidnight)
+                .themedWindowBackground()
                 .frame(minWidth: 960, minHeight: 620)
                 .onAppear { NSApplication.shared.activate() }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                    session.endKeepAwake()
+                }
         }
         .commands {
+            if LiveSession.isDemo {
+                CommandGroup(before: .appTermination) {
+                    Button("Exit Demo") { DemoLauncher.exitDemo() }
+                    Divider()
+                }
+            }
             CommandGroup(after: .toolbar) {
                 Button("Refresh Now") { session.refreshNow() }
                     .keyboardShortcut("r")
                 Toggle("Mute Announcements", isOn: $session.muted)
                     .keyboardShortcut("m", modifiers: [.command, .shift])
+                Toggle("Keep Display Awake While Live", isOn: $session.keepDisplayAwake)
                 Toggle("Show Live Calls", isOn: $session.showTicker)
                     .keyboardShortcut("t", modifiers: [.command, .option])
             }

@@ -23,7 +23,7 @@ Injury badges next to a name show the designation: Q, D, O, IR, SUS and so on. T
 
 ### NFL Games
 
-Every game this week with score, records, clock, TV network, possession and red zone, plus which of your starters and your opponents' are playing in it. Live games get a field strip: the ball's spot, the down and distance, the line to gain, which way the offense is going, red-zone shading and the last play. Player rows on the Fantasy Games tab show a thin version of it while their game is on.
+Every game this week with score, records, clock, TV network, possession and red zone, each team shown as a monogram in its colors, plus which of your starters and your opponents' are playing in it. Live games get a field strip: the ball's spot, the down and distance, the line to gain, which way the offense is going, red-zone shading and the last play. Player rows on the Fantasy Games tab show a thin version of it while their game is on.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/nfl-dark.png">
@@ -32,7 +32,7 @@ Every game this week with score, records, clock, TV network, possession and red 
 
 ### Touchdowns & Plays
 
-A running log of scores, turnovers, sacks and red-zone trips, tagged when they involve your players or your opponent's.
+A running log of scores, turnovers, sacks and red-zone trips. Each is a card with the team's monogram, a TD, FG, INT, FUM, SACK or RZ badge, and a tag when it involves your players or your opponent's. Filter by All, Scores, Turnovers & Sacks, Red Zone or Mine; each filter shows its count. While you're on another tab, the tab titles count new plays and, for NFL Games, new scores.
 
 The latest calls also run in a Live Calls column beside Fantasy Games and NFL Games when the window is wide enough. Click a call's speaker to hear it again, even when muted. Toggle the column from the toolbar or View › Show Live Calls (⌥⌘T).
 
@@ -54,7 +54,13 @@ Pick a commentator in Settings or from the toolbar: six styles, from a steady Am
 
 While an announcement is being spoken, a strip under the toolbar shows it, how many more are queued, and a Stop button that also clears the queue. Touchdowns, safeties, interceptions and lost fumbles in your announcement scope also get a banner for a few seconds, even when muted.
 
-Scores refresh every 30 seconds while games are on. Between game windows, the app waits until shortly before the next kickoff.
+An optional sound (a whistle, horn or chime, made by the app) can play before big plays or before every call; it finishes before the voice starts. **Test Live Call** in Settings › Announcements runs a sample touchdown through the banner, strip, sound and voice, even when muted.
+
+Scores refresh every 30 seconds while games are on. Between game windows, the app waits until shortly before the next kickoff. The status bar shows the current refresh speed and how the feeds are doing (Healthy, Degraded or Down); click it for each source's last success, success rate, and when MFL's fantasy points last changed (MFL updates them in batches every few minutes).
+
+### Settings
+
+Settings is split into Commentator, Announcements, League, Display and General. Display has the appearance: Automatic, Light, Dark, High Contrast Light, High Contrast Dark, or Midnight (true black). General can keep the display awake while games are live (also in the View menu).
 
 ## Requirements
 
@@ -75,7 +81,7 @@ Or run it straight from the source tree:
 swift run GameAnnouncer
 ```
 
-On first launch, enter your league ID and pick your team.
+On first launch, enter your league ID and pick your team. You can also **Continue Without a League** to follow every NFL game's score and calls without fantasy matchups, or **Try the Demo**, which opens a separate copy of the app with a fictional league and saves nothing; Exit Demo brings you back.
 
 ### Finding your league ID
 
@@ -83,7 +89,9 @@ Open your league's home page on myfantasyleague.com. The league ID is the number
 
 ### Private leagues
 
-Public leagues work as is. For a private league, get an API key from **Help → Developer's API** on your league's site. Then run the app with that key in the `MFL_APIKEY` environment variable:
+Public leagues work as is. For a private league, click **Sign In…** on the setup screen or in Settings › League and use your MyFantasyLeague username and password. The password goes only to MyFantasyLeague over HTTPS; the app keeps the username and MFL's session cookie in your Keychain, never the password. Sign Out removes them.
+
+Alternatively, get an API key from **Help → Developer's API** on your league's site and run the app with it in the `MFL_APIKEY` environment variable, which takes precedence over a sign-in:
 
 ```bash
 MFL_APIKEY=your-key swift run GameAnnouncer
@@ -102,7 +110,7 @@ To regenerate the screenshots (needs Screen Recording permission for your termin
 
 ```bash
 for look in light dark; do
-  swift run GameAnnouncer -demo YES -snapshotDir /tmp/shots -snapshotAppearance $look
+  swift run GameAnnouncer -demo YES -snapshotDir /tmp/shots -snapshotAppearance $look   # add -snapshotSettings YES for each Settings pane
 done
 for f in /tmp/shots/*.png; do sips -Z 1600 "$f" --out "docs/screenshots/$(basename "$f")"; done
 ```
@@ -119,7 +127,7 @@ for f in /tmp/shots/*.png; do sips -Z 1600 "$f" --out "docs/screenshots/$(basena
 
 ## Privacy
 
-Your league ID, team and preferences are stored only on your Mac. The app talks only to MyFantasyLeague and ESPN, and collects nothing.
+Your league ID, team and preferences are stored only on your Mac, and an MFL sign-in only in your Keychain. The app talks only to MyFantasyLeague and ESPN, and collects nothing.
 
 ## License
 

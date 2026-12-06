@@ -15,6 +15,11 @@ struct RootView: View {
         session.showTicker && session.selectedTab != .plays && roomForTicker
     }
 
+    /// "Touchdowns & Plays (3)". `.badge` doesn't render on a macOS TabView tab item.
+    private func tabTitle(_ title: String, _ unread: Int) -> String {
+        unread > 0 ? "\(title) (\(unread))" : title
+    }
+
     var body: some View {
         @Bindable var session = session
         VStack(spacing: 0) {
@@ -29,14 +34,16 @@ struct RootView: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
                 TabView(selection: $session.selectedTab) {
-                    FantasyGamesView()
-                        .tabItem { Text("Fantasy Games") }
-                        .tag(RootTab.fantasy)
+                    if session.mode.hasLeague {
+                        FantasyGamesView()
+                            .tabItem { Text("Fantasy Games") }
+                            .tag(RootTab.fantasy)
+                    }
                     NFLGamesView()
-                        .tabItem { Text("NFL Games") }
+                        .tabItem { Text(tabTitle("NFL Games", session.unread.scores)) }
                         .tag(RootTab.nfl)
                     PlayLogView()
-                        .tabItem { Text("Touchdowns & Plays") }
+                        .tabItem { Text(tabTitle("Touchdowns & Plays", session.unread.plays)) }
                         .tag(RootTab.plays)
                 }
                 .padding(.top, 6)
@@ -53,10 +60,25 @@ struct RootView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
             if width < 1140 { roomForTicker = false } else if width >= 1180 { roomForTicker = true }
         }
+        // MFL refused the league: polling has stopped until the user signs in (or cancels).
+        .sheet(isPresented: Binding(get: { session.signInReason != nil },
+                                    set: { if !$0 { session.signInReason = nil } })) {
+            MFLSignInView(reason: session.signInReason)
+        }
         .navigationTitle(session.league.map { "GameAnnouncer — \($0.name)" } ?? "GameAnnouncer")
         .navigationSubtitle(session.week.map { "Week \($0)" } ?? "")
         .toolbar {
-            if session.isConfigured {
+            if DemoLauncher.isInAppDemo {
+                ToolbarItem(placement: .navigation) {
+                    Button { DemoLauncher.exitDemo() } label: {
+                        Label("Exit Demo", systemImage: "xmark.circle")
+                            .labelStyle(.titleAndIcon)
+                    }
+                    .help("Close the demo and go back to setup")
+                }
+            }
+            if session.mode.hasLeague {
+                // Without a league every game is announced, so there's nothing to pick.
                 ToolbarItem {
                     Picker("Announce", selection: $session.scope) {
                         Text("All games").tag(FantasyContext.Scope.all)
@@ -66,6 +88,8 @@ struct RootView: View {
                     .pickerStyle(.segmented)
                     .help("Which plays are announced out loud")
                 }
+            }
+            if session.isConfigured {
                 ToolbarItem {
                     CommentatorMenu()
                 }
@@ -118,7 +142,7 @@ struct CommentatorMenu: View {
     @Environment(LiveSession.self) private var session
 
     private var scopeLabel: String {
-        switch session.scope {
+        switch session.effectiveScope {
         case .all: "All games"
         case .myGames: "My games"
         case .myPlayers: "My players"
@@ -162,6 +186,7 @@ struct StatusBar: View {
                 Text(session.statusMessage)
             }
             Spacer()
+            if session.isConfigured { FeedHealthIndicator() }
             if let last = session.lastUpdate {
                 Text("Updated \(last.formatted(date: .omitted, time: .standard))")
                     .foregroundStyle(.secondary)
@@ -185,71 +210,5 @@ struct StatusBar: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .background(.bar)
-    }
-}
-
-/// The original's "Get League" tab: enter a league ID, pick your team.
-struct LeagueSetupView: View {
-    @Environment(LiveSession.self) private var session
-    @State private var leagueID = ""
-    @State private var league: FantasyLeague?
-    @State private var franchiseID = ""
-    @State private var loading = false
-    @State private var error: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Welcome to GameAnnouncer")
-                .font(.largeTitle.bold())
-            Text("Live scoring and announcements for MyFantasyLeague")
-                .font(.title3)
-            Text("Enter your MyFantasyLeague league ID: the 5-digit number at the end of your league's home page address.")
-                .foregroundStyle(.secondary)
-            HStack {
-                TextField("League ID", text: $leagueID)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 140)
-                    .onSubmit(load)
-                Button("Find League", action: load)
-                    .disabled(leagueID.count < 4 || loading)
-                if loading { ProgressView().controlSize(.small) }
-            }
-            if let league {
-                Picker("Your team in \(league.name)", selection: $franchiseID) {
-                    Text("Choose…").tag("")
-                    ForEach(league.franchises) { Text($0.name).tag($0.id) }
-                }
-                .frame(maxWidth: 420)
-                Button("Start") {
-                    session.leagueID = leagueID
-                    session.franchiseID = franchiseID
-                    session.restart()
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(franchiseID.isEmpty)
-            }
-            if let error {
-                Text(error).foregroundStyle(.red)
-            }
-            Spacer()
-        }
-        .padding(32)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func load() {
-        loading = true
-        error = nil
-        let id = leagueID.trimmingCharacters(in: .whitespaces)
-        Task {
-            defer { loading = false }
-            do {
-                let client = MFLClient(year: Calendar.current.component(.year, from: .now), leagueID: id,
-                                       userAgent: LiveSession.userAgent)
-                league = try JSONDecoder().decode(FantasyLeague.self, from: try await client.league())
-            } catch {
-                self.error = "Couldn't load league \(id). Private leagues need MFL_APIKEY set."
-            }
-        }
     }
 }

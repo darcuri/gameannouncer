@@ -35,14 +35,14 @@ Sources: [MFL GameDay page](https://home.myfantasyleague.com/game-day/), [MFL AP
 
 ### MFL API constraints
 
-- **Auth:** use a per-league `APIKEY` (export-only, from Help → Developer's API) or a login cookie (`MFL_USER_ID`, via HTTPS POST to `login`). Store it in the macOS Keychain.
+- **Auth:** use a per-league `APIKEY` (export-only, from Help → Developer's API) or a login cookie (`MFL_USER_ID`, via HTTPS POST to `{year}/login` with `USERNAME`, `PASSWORD` and `XML=1`). The app does the POST from Sign In, keeps the username and cookie (never the password) in one Keychain item (service `GameAnnouncer.MFL`), and sends `Cookie: MFL_USER_ID=…` with `+`, `/` and `=` escaped. `MFL_APIKEY` wins when set. MFL reports refusals inside HTTP 200 JSON, so `MFLClient` checks for them; a sign-in problem (or a 401/403) stops polling and asks you to sign in again instead of failing every 30 seconds.
 - **Rate limits** are unpublished and lower during NFL games. Exceeding them returns HTTP 429. Register a client and send a fixed **User-Agent** to get about 2.5× the limit. Space requests about 1 s apart, don't retry on 429, and back off instead.
 - This sets the poll budget. Per league every ~30 s: 1× `liveScoring`, plus 1× `nfl_sched` (conditional GET). Everything else gets cached.
 
 ### Findings from the first live recording (2026-11-01, week 8)
 
 - **`nfl_sched_{W}.json` is too slow for announcements.** It showed every game as not started until at least 12 minutes after kickoff. Later it ran about 10 minutes behind ESPN: at 18:55 UTC its `lastUpdate` was 18:45:53, and it still showed the end of the first quarter while ESPN was in the second quarter. **ESPN's scoreboard has to be the main source for NFL game state** (score, clock, possession, red zone). Keep MFL's file only as a backup and to cross-check its week and game list.
-- **`liveScoring` is reasonably current.** Fantasy points changed within about 30 seconds of the ESPN scoreboard.
+- **`liveScoring` updates player points in batches.** In the 2026-W08 recordings, player scores changed only about every 200 seconds, though the file changed on every poll because of game clocks. The feed-health popover shows when MFL scores last changed.
 - **Not every fantasy-point jump is a play.** At kickoff, every starting defense jumped by about 10 points, from "0 points allowed" scoring. The comparison logic must not treat fantasy-point changes alone as scoring plays. Announce from NFL events, then attach the fantasy impact.
 - **ESPN posts touchdowns before the try.** The touchdown play first shows +6. A minute or two later, the same play ID is updated in place to +7 or +8. ESPN's `scoringPlays` list often keeps the old score and text, so take scores from the drives' play-by-play. `EventDiffer` announces a +6 touchdown without a score line, then follows up only on a missed try or a two-point conversion.
 - **Possession blinks after scores and timeouts.** The scoreboard sends one snapshot with no possession, then the same team again with a stale red-zone flag. Treating "no possession" as "no change" removed the duplicate red-zone calls.

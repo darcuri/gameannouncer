@@ -109,7 +109,7 @@ private struct MatchupHeader: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10))
+        .themedCard(cornerRadius: 10)
     }
 
     private func side(_ franchise: LiveScoring.Franchise, alignment: HorizontalAlignment) -> some View {
@@ -175,7 +175,7 @@ private struct TeamColumn: View {
             .font(.callout)
         }
         .padding(12)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 8))
+        .themedCard(cornerRadius: 8)
         .frame(maxWidth: .infinity)
     }
 

@@ -22,31 +22,48 @@ struct PlayRow: View {
     private var time: String { entry.time.formatted(date: .omitted, time: .shortened) }
 
     private var full: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(time)
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(width: 64, alignment: .leading)
-            Image(systemName: entry.event.kind.symbolName)
-                .foregroundStyle(entry.event.kind.tint)
-                .frame(width: 18)
-            Text(entry.text)
-                .fontWeight(entry.involvesMine ? .semibold : .regular)
-            Spacer()
-            if entry.involvesMine {
-                Text("Mine").font(.caption2.bold()).foregroundStyle(Color.accentColor)
-            } else if entry.involvesOpponent {
-                Text("Opp").font(.caption2.bold()).foregroundStyle(.orange)
+        HStack(alignment: .center, spacing: 12) {
+            PlayMonograms(event: entry.event)
+                .frame(width: 68, alignment: .center)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    KindBadge(kind: entry.event.kind)
+                    Text(time)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    if entry.involvesMine {
+                        InvolvementTag(text: "MINE", color: .accentColor)
+                    } else if entry.involvesOpponent {
+                        InvolvementTag(text: "OPP", color: .orange)
+                    }
+                }
+                Text(entry.text)
+                    .fontWeight(entry.involvesMine ? .semibold : .regular)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            if entry.spoken {
-                Image(systemName: "speaker.wave.2").foregroundStyle(.secondary).help("Announced")
+            Spacer(minLength: 8)
+            Button { session.replay(entry) } label: {
+                Image(systemName: entry.spoken ? "speaker.wave.2.fill" : "speaker.wave.2")
+                    .foregroundStyle(entry.spoken ? Color.accentColor : Color.secondary)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .help(entry.spoken ? "Announced. Replay this call" : "Replay this call")
+            .accessibilityLabel("Replay this call")
         }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .themedCard(cornerRadius: 10, fill: Color(nsColor: .controlBackgroundColor))
+        .overlay(RoundedRectangle(cornerRadius: 10)
+            .strokeBorder(entry.involvesMine ? Color.accentColor.opacity(0.6) : Color(nsColor: .separatorColor)))
+        .accessibilityElement(children: .combine)
+        .accessibilityAction(named: "Replay") { session.replay(entry) }
     }
 
     private var compact: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
+                PlayMonograms(event: entry.event, size: .small)
                 Text(time)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
@@ -79,12 +96,26 @@ struct PlayRow: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 8)
-            .fill(highlighted ? Color.green.opacity(0.12) : Color(nsColor: .controlBackgroundColor)))
+        .themedCard(cornerRadius: 8, fill: highlighted ? Color.green.opacity(0.12) : Color(nsColor: .controlBackgroundColor))
         .overlay(RoundedRectangle(cornerRadius: 8)
             .strokeBorder(highlighted ? Color.green.opacity(0.7) : Color(nsColor: .separatorColor)))
         .accessibilityElement(children: .combine)
         .accessibilityAction(named: "Replay") { session.replay(entry) }
+    }
+}
+
+/// "TD", "INT", "RZ" in a filled capsule tinted by the kind.
+struct KindBadge: View {
+    let kind: GameEvent.Kind
+
+    var body: some View {
+        Text(kind.badgeLabel)
+            .font(.caption2.weight(.heavy))
+            .foregroundStyle(kind.tint)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(kind.tint.opacity(0.16), in: Capsule())
+            .fixedSize()
     }
 }
 

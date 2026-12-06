@@ -14,6 +14,11 @@ final class Speaker {
     /// Utterances handed to the synthesizer and not yet finished, oldest first.
     @ObservationIgnored private var pending: [AVSpeechUtterance] = []
 
+    /// The sound to play as each utterance starts, keyed by utterance. The utterance's
+    /// `preUtteranceDelay` leaves room for it, so it finishes before the words begin.
+    @ObservationIgnored private var stingers: [ObjectIdentifier: StingerSound] = [:]
+    @ObservationIgnored private var stingerPlayer: AVAudioPlayer?
+
     /// The announcement being spoken (or about to be), if any.
     private(set) var current: String?
     /// Announcements waiting behind `current`.
@@ -116,12 +121,32 @@ final class Speaker {
             .sorted { ($0.quality.rawValue, $0.name) > ($1.quality.rawValue, $1.name) }
     }
 
-    func say(_ text: String) {
-        speak(text, voice: resolvedVoice(), rate: rate, pitch: pitch)
+    /// Queues a call. With a `stinger`, the sound plays when this call's turn comes and the
+    /// words wait for it: AVSpeechSynthesizer reports `didStart` at the beginning of
+    /// `preUtteranceDelay`, not when the voice begins, so the delay is the sound's length.
+    func say(_ text: String, stinger: StingerSound? = nil) {
+        speak(text, voice: resolvedVoice(), rate: rate, pitch: pitch, stinger: stinger)
     }
 
-    private func speak(_ text: String, voice: AVSpeechSynthesisVoice?, rate: Float, pitch: Float) {
+    /// Plays a stinger on its own, for the preview button in Settings.
+    func preview(_ sound: StingerSound) {
+        play(sound)
+    }
+
+    private func play(_ sound: StingerSound) {
+        stingerPlayer?.stop()
+        guard sound != .off, let player = try? AVAudioPlayer(data: sound.wavData) else { return }
+        stingerPlayer = player
+        player.play()
+    }
+
+    private func speak(_ text: String, voice: AVSpeechSynthesisVoice?, rate: Float, pitch: Float,
+                       stinger: StingerSound? = nil) {
         let utterance = AVSpeechUtterance(string: text)
+        if let stinger, stinger != .off {
+            utterance.preUtteranceDelay = stinger.duration + 0.15
+            stingers[ObjectIdentifier(utterance)] = stinger
+        }
         utterance.voice = voice ?? AVSpeechSynthesisVoice(language: "en-US")
         utterance.rate = rate
         utterance.pitchMultiplier = pitch
@@ -135,6 +160,8 @@ final class Speaker {
         synthesizer.stopSpeaking(at: .immediate)
         // didCancel arrives later for each dropped utterance; clear now so the strip goes at once.
         pending.removeAll()
+        stingers.removeAll()
+        stingerPlayer?.stop()
         publish()
     }
 
@@ -152,9 +179,11 @@ final class Speaker {
         guard let index = pending.firstIndex(where: { $0 === utterance }) else { return }
         pending.removeFirst(index)
         publish()
+        if let sound = stingers.removeValue(forKey: ObjectIdentifier(utterance)) { play(sound) }
     }
 
     fileprivate func ended(_ utterance: AVSpeechUtterance) {
+        stingers.removeValue(forKey: ObjectIdentifier(utterance))
         pending.removeAll { $0 === utterance }
         publish()
     }
