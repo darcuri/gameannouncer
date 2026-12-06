@@ -41,7 +41,7 @@ struct GameAnnouncerApp: App {
               unbundled.string(forKey: "leagueID") != nil
         else { return }
         for key in ["leagueID", "franchiseID", "scope", "muted", "mutedCategories", "voice", "showJerseyNumbers",
-                    "showHeadshots", "persona", "speechRate", "speechPitch", "showTicker", "theme", "stingerSound", "stingerPolicy"] {
+                    "showHeadshots", "persona", "speechRate", "speechPitch", "showTicker", "theme", "stingerSound", "stingerPolicy", "keepDisplayAwake"] {
             if let value = unbundled.object(forKey: key) { defaults.set(value, forKey: key) }
         }
     }
@@ -54,6 +54,9 @@ struct GameAnnouncerApp: App {
                 .themedWindowBackground()
                 .frame(minWidth: 960, minHeight: 620)
                 .onAppear { NSApplication.shared.activate() }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                    session.endKeepAwake()
+                }
         }
         .commands {
             CommandGroup(after: .toolbar) {
@@ -61,6 +64,7 @@ struct GameAnnouncerApp: App {
                     .keyboardShortcut("r")
                 Toggle("Mute Announcements", isOn: $session.muted)
                     .keyboardShortcut("m", modifiers: [.command, .shift])
+                Toggle("Keep Display Awake While Live", isOn: $session.keepDisplayAwake)
                 Toggle("Show Live Calls", isOn: $session.showTicker)
                     .keyboardShortcut("t", modifiers: [.command, .option])
             }

@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The tabs of the Settings window, in toolbar order.
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case commentator, announcements, league, display
+    case commentator, announcements, league, display, general
 
     var id: String { rawValue }
 
@@ -14,6 +14,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .announcements: "Announcements"
         case .league: "League"
         case .display: "Display"
+        case .general: "General"
         }
     }
 
@@ -23,6 +24,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .announcements: "speaker.wave.2"
         case .league: "trophy"
         case .display: "rectangle.3.group"
+        case .general: "gearshape"
         }
     }
 
@@ -34,6 +36,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .announcements: CGSize(width: 520, height: 700)
         case .league: CGSize(width: 520, height: 230)
         case .display: CGSize(width: 520, height: 260)
+        case .general: CGSize(width: 520, height: 150)
         }
     }
 }
@@ -130,6 +133,13 @@ private struct SettingsPaneView: View {
                     Toggle("Show jersey numbers", isOn: $session.showJerseyNumbers)
                     Toggle("Show player headshots", isOn: $session.showHeadshots)
                     Toggle("Show the Live Calls column", isOn: $session.showTicker)
+                }
+            case .general:
+                Section("General") {
+                    Toggle("Keep the display awake while games are live", isOn: $session.keepDisplayAwake)
+                    Text("Holds off display sleep while any game is live or at halftime. It lets go between games and when you quit.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                 }
             }
         }

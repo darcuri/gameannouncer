@@ -103,6 +103,14 @@ final class LiveSession {
         didSet { Self.save(stingerPolicy.rawValue, "stingerPolicy") }
     }
 
+    /// Keeps the display from sleeping while at least one game is live or at halftime.
+    var keepDisplayAwake = UserDefaults.standard.bool(forKey: "keepDisplayAwake") {
+        didSet {
+            Self.save(keepDisplayAwake, "keepDisplayAwake")
+            updateKeepAwake()
+        }
+    }
+
     /// Appearance: Automatic, Light, Dark, the high-contrast pair, or Midnight.
     var theme = AppTheme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .automatic {
         didSet {
@@ -153,6 +161,8 @@ final class LiveSession {
     private var loop: Task<Void, Never>?
     private var pause: Task<Void, Never>?
     private var bannerDismissal: Task<Void, Never>?
+    private var gamesLive = false
+    private var awakeActivity: NSObjectProtocol?
 
     static let userAgent = ProcessInfo.processInfo.environment["MFL_USER_AGENT"] ?? "GameAnnouncer/0.1"
 
@@ -198,6 +208,7 @@ final class LiveSession {
         jerseyTask = nil
         jerseysFetched = nil
         loop = nil
+        endKeepAwake()
         differ = EventDiffer()
         injuries = InjuryTracker()
         injuriesFetched = nil
@@ -243,10 +254,31 @@ final class LiveSession {
         while !Task.isCancelled {
             await refresh()
             let live = games.contains { $0.phase == .live || $0.phase == .halftime }
+            gamesLive = live
+            updateKeepAwake()
             refreshInterval = live ? 30 : nextQuietInterval()
             nextRefresh = Date.now.addingTimeInterval(refreshInterval)
             await sleep(refreshInterval)
         }
+    }
+
+    /// Holds a "display stays on" activity while the setting is on and a game is live or at
+    /// halftime, and releases it otherwise.
+    private func updateKeepAwake() {
+        let wanted = keepDisplayAwake && gamesLive && !Self.isDemo
+        if wanted, awakeActivity == nil {
+            awakeActivity = ProcessInfo.processInfo.beginActivity(
+                options: [.idleDisplaySleepDisabled, .userInitiated], reason: "NFL games are live")
+        } else if !wanted, let activity = awakeActivity {
+            ProcessInfo.processInfo.endActivity(activity)
+            awakeActivity = nil
+        }
+    }
+
+    /// Releases the display hold when the app quits.
+    func endKeepAwake() {
+        gamesLive = false
+        updateKeepAwake()
     }
 
     /// Between game windows, wake shortly before the next kickoff (at most every 5 minutes).
