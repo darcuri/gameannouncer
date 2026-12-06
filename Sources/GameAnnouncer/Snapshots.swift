@@ -37,7 +37,7 @@ enum Snapshots {
         window.setContentSize(NSSize(width: 1280, height: 760))
         window.center()
 
-        for tab in RootTab.allCases {
+        for tab in session.tabs {
             session.selectedTab = tab
             try? await Task.sleep(for: .seconds(1.5))
             capture(window, to: folder.appending(path: "\(tab.rawValue)-\(appearance).png"))

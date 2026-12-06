@@ -34,12 +34,12 @@ struct GameAnnouncerApp: App {
     /// "GameAnnouncer" domain. On the bundled app's first launch, copy the league setup across.
     private static func adoptUnbundledSettings() {
         let defaults = UserDefaults.standard
-        guard defaults.string(forKey: "leagueID") == nil,
+        guard defaults.string(forKey: "leagueID") == nil, !defaults.bool(forKey: "scoresOnly"),
               let unbundled = UserDefaults(suiteName: "GameAnnouncer"),
-              unbundled.string(forKey: "leagueID") != nil
+              unbundled.string(forKey: "leagueID") != nil || unbundled.bool(forKey: "scoresOnly")
         else { return }
-        for key in ["leagueID", "franchiseID", "scope", "muted", "mutedCategories", "voice", "showJerseyNumbers",
-                    "showHeadshots", "persona", "speechRate", "speechPitch", "showTicker"] {
+        for key in ["leagueID", "franchiseID", "scoresOnly", "scope", "muted", "mutedCategories", "voice",
+                    "showJerseyNumbers", "showHeadshots", "persona", "speechRate", "speechPitch", "showTicker"] {
             if let value = unbundled.object(forKey: key) { defaults.set(value, forKey: key) }
         }
     }

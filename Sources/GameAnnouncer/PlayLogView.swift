@@ -44,13 +44,7 @@ struct SettingsView: View {
         Form {
             CommentatorPicker()
             Section("League") {
-                LabeledContent("League", value: session.league?.name ?? session.leagueID ?? "—")
-                LabeledContent("Your team", value: session.franchiseID.map(session.franchiseName) ?? "—")
-                Button("Change League…") {
-                    session.leagueID = nil
-                    session.franchiseID = nil
-                    session.restart()
-                }
+                LeagueSettings()
             }
             Section("Announcements") {
                 Picker("Announce", selection: $session.scope) {

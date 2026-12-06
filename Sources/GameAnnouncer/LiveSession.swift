@@ -61,12 +61,21 @@ final class LiveSession {
 
     // MARK: Settings (persisted, except in demo mode)
 
-    var leagueID: String? = isDemo ? "DEMO" : UserDefaults.standard.string(forKey: "leagueID") {
-        didSet { Self.save(leagueID, "leagueID") }
+    /// A league, scores only, or not chosen yet (the setup screen). Saved as "leagueID",
+    /// "franchiseID" and "scoresOnly".
+    var mode: LeagueMode = isDemo
+        ? .league(id: "DEMO", franchiseID: DemoData.myFranchise)
+        : LeagueMode(leagueID: UserDefaults.standard.string(forKey: "leagueID"),
+                     franchiseID: UserDefaults.standard.string(forKey: "franchiseID"),
+                     scoresOnly: UserDefaults.standard.bool(forKey: "scoresOnly")) {
+        didSet {
+            Self.save(mode.leagueID, "leagueID")
+            Self.save(mode.franchiseID, "franchiseID")
+            Self.save(mode.isScoresOnly, "scoresOnly")
+        }
     }
-    var franchiseID: String? = isDemo ? DemoData.myFranchise : UserDefaults.standard.string(forKey: "franchiseID") {
-        didSet { Self.save(franchiseID, "franchiseID") }
-    }
+    var leagueID: String? { mode.leagueID }
+    var franchiseID: String? { mode.franchiseID }
     var scope = FantasyContext.Scope(rawValue: UserDefaults.standard.string(forKey: "scope") ?? "") ?? .myGames {
         didSet { Self.save(scope.rawValue, "scope") }
     }
@@ -100,7 +109,15 @@ final class LiveSession {
         UserDefaults.standard.set(value, forKey: key)
     }
 
-    var isConfigured: Bool { leagueID != nil && franchiseID != nil }
+    /// Past the setup screen, with a league or scores only. Use `mode.hasLeague` for
+    /// anything that needs MFL.
+    var isConfigured: Bool { mode.isChosen }
+
+    /// What's announced: the chosen scope with a league, every game without one.
+    var effectiveScope: FantasyContext.Scope { mode.effectiveScope(scope) }
+
+    /// Fantasy Games needs a league.
+    var tabs: [RootTab] { mode.hasLeague ? RootTab.allCases : [.nfl, .plays] }
 
     var selectedTab = RootTab.fantasy
 
@@ -144,6 +161,7 @@ final class LiveSession {
 
     func start() {
         guard loop == nil, isConfigured else { return }
+        if !tabs.contains(selectedTab) { selectedTab = tabs[0] }
         if Self.isDemo {
             loadDemo()
             return
@@ -187,10 +205,19 @@ final class LiveSession {
         injuriesFetched = nil
         log = []
         dismissBanner()
+        mfl = nil
         league = nil
+        week = nil
+        players = nil
+        names = nil
+        context = nil
         liveScoring = nil
         breakdowns = ScoringBreakdowns(byPlayer: [:])
         games = []
+        lastUpdate = nil
+        nextRefresh = nil
+        errorMessage = nil
+        statusMessage = "Starting…"
         start()
     }
 
@@ -200,28 +227,8 @@ final class LiveSession {
     }
 
     private func run() async {
-        guard let leagueID else { return }
-        do {
-            statusMessage = "Loading league…"
-            let probe = MFLClient(year: Calendar.current.component(.year, from: .now), leagueID: leagueID,
-                                  apiKey: ProcessInfo.processInfo.environment["MFL_APIKEY"], userAgent: Self.userAgent)
-            let status = try await probe.status()
-            let year = Int(status.year) ?? Calendar.current.component(.year, from: .now)
-            week = status.liveScoringWeek
-            let client = MFLClient(year: year, leagueID: leagueID,
-                                   apiKey: ProcessInfo.processInfo.environment["MFL_APIKEY"], userAgent: Self.userAgent)
-            mfl = client
-            league = try JSONDecoder().decode(FantasyLeague.self, from: try await client.league())
-            statusMessage = "Loading players…"
-            let db = try await loadPlayers(client: client, year: year)
-            players = db.applying(jerseys)
-            names = PlayerNames(db)
-            errorMessage = nil
-        } catch {
-            errorMessage = "Couldn't load league: \(error)"
-            statusMessage = "Stopped"
-            loop = nil
-            return
+        if let leagueID = mode.leagueID {
+            guard await loadLeague(leagueID) else { return }
         }
 
         while !Task.isCancelled {
@@ -231,6 +238,38 @@ final class LiveSession {
             nextRefresh = Date.now.addingTimeInterval(refreshInterval)
             await sleep(refreshInterval)
         }
+    }
+
+    /// Sets up the MFL client, league and player database. False (and stopped) on failure.
+    private func loadLeague(_ leagueID: String) async -> Bool {
+        do {
+            statusMessage = "Loading league…"
+            let probe = MFLClient(year: Calendar.current.component(.year, from: .now), leagueID: leagueID,
+                                  apiKey: ProcessInfo.processInfo.environment["MFL_APIKEY"], userAgent: Self.userAgent)
+            let status = try await probe.status()
+            let year = Int(status.year) ?? Calendar.current.component(.year, from: .now)
+            let client = MFLClient(year: year, leagueID: leagueID,
+                                   apiKey: ProcessInfo.processInfo.environment["MFL_APIKEY"], userAgent: Self.userAgent)
+            let league = try JSONDecoder().decode(FantasyLeague.self, from: try await client.league())
+            guard !Task.isCancelled else { return false }
+            self.league = league
+            statusMessage = "Loading players…"
+            let db = try await loadPlayers(client: client, year: year)
+            // A restart (say, to scores only) may have happened meanwhile: don't bring this league back.
+            guard !Task.isCancelled else { return false }
+            week = status.liveScoringWeek
+            mfl = client
+            players = db.applying(jerseys)
+            names = PlayerNames(db)
+            errorMessage = nil
+        } catch {
+            guard !Task.isCancelled else { return false }
+            errorMessage = "Couldn't load league: \(error)"
+            statusMessage = "Stopped"
+            loop = nil
+            return false
+        }
+        return true
     }
 
     /// Between game windows, wake shortly before the next kickoff (at most every 5 minutes).
@@ -246,8 +285,9 @@ final class LiveSession {
         await pause.value
     }
 
+    /// One update: ESPN always, MFL only with a league.
     private func refresh() async {
-        guard let mfl, let week else { return }
+        guard isConfigured else { return }
         statusMessage = "Updating…"
         var problems: [String] = []
         var events: [GameEvent] = []
@@ -256,6 +296,7 @@ final class LiveSession {
         do {
             let board = try JSONDecoder().decode(ESPNScoreboard.self, from: try await espn.scoreboard())
             games = board.games.sorted { ($0.kickoff ?? .distantFuture, $0.id) < ($1.kickoff ?? .distantFuture, $1.id) }
+            if !mode.hasLeague { week = board.regularSeasonWeek }
             events += differ.ingest(scoreboard: board.games, at: now)
 
             let liveIDs = board.events.filter(\.isLive).map(\.id)
@@ -280,6 +321,19 @@ final class LiveSession {
             problems.append("ESPN: \(error)")
         }
 
+        if let mfl, let week {
+            await refreshMFL(mfl, week: week, now: now, problems: &problems)
+        }
+
+        guard !Task.isCancelled else { return }
+        for event in events { record(event) }
+        lastUpdate = .now
+        errorMessage = problems.isEmpty ? nil : problems.joined(separator: " · ")
+        statusMessage = problems.isEmpty ? "Live" : "Partial update"
+    }
+
+    /// Fantasy scores, scoring breakdowns and injury designations.
+    private func refreshMFL(_ mfl: MFLClient, week: Int, now: Date, problems: inout [String]) async {
         do {
             let live = try JSONDecoder().decode(LiveScoring.self, from: try await mfl.liveScoring(week: week))
             liveScoring = live
@@ -307,16 +361,11 @@ final class LiveSession {
             let players = self.players
             injuries.ingest(mfl: reports) { id in players?.players[id].map { started.contains($0.team) } ?? false }
         }
-
-        for event in events { record(event) }
-        lastUpdate = .now
-        errorMessage = problems.isEmpty ? nil : problems.joined(separator: " · ")
-        statusMessage = problems.isEmpty ? "Live" : "Partial update"
     }
 
     private func record(_ event: GameEvent) {
         let involvement = context?.involvement(in: event) ?? []
-        let relevant = context?.isRelevant(event, scope: scope) ?? true
+        let relevant = context?.isRelevant(event, scope: effectiveScope) ?? true
         let speak = relevant && !muted && !mutedCategories.contains(SpokenCategory(event.kind))
         let text = Announcement.text(for: event, names: names, style: speaker.style)
         log.insert(LogEntry(time: event.observedAt, event: event, text: text,

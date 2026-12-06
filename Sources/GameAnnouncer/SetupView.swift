@@ -1,0 +1,108 @@
+import GameAnnouncerCore
+import SwiftUI
+
+/// The original's "Get League" tab: enter a league ID, pick your team. Or skip the league and
+/// follow NFL scores only.
+struct LeagueSetupView: View {
+    @Environment(LiveSession.self) private var session
+    @State private var leagueID = ""
+    @State private var league: FantasyLeague?
+    @State private var franchiseID = ""
+    @State private var loading = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Welcome to GameAnnouncer")
+                .font(.largeTitle.bold())
+            Text("Live scoring and announcements for MyFantasyLeague")
+                .font(.title3)
+            Text("Enter your MyFantasyLeague league ID: the 5-digit number at the end of your league's home page address.")
+                .foregroundStyle(.secondary)
+            HStack {
+                TextField("League ID", text: $leagueID)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 140)
+                    .onSubmit(load)
+                Button("Find League", action: load)
+                    .disabled(leagueID.count < 4 || loading)
+                if loading { ProgressView().controlSize(.small) }
+            }
+            if let league {
+                Picker("Your team in \(league.name)", selection: $franchiseID) {
+                    Text("Choose…").tag("")
+                    ForEach(league.franchises) { Text($0.name).tag($0.id) }
+                }
+                .frame(maxWidth: 420)
+                Button("Start") {
+                    session.mode = .league(id: leagueID.trimmingCharacters(in: .whitespaces), franchiseID: franchiseID)
+                    session.restart()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(franchiseID.isEmpty)
+            }
+            if let error {
+                Text(error).foregroundStyle(.red)
+            }
+
+            Divider()
+                .frame(maxWidth: 520)
+                .padding(.vertical, 8)
+
+            Text("No MyFantasyLeague league?")
+                .font(.headline)
+            Text("Follow every NFL game's score and hear touchdowns, turnovers and red-zone trips called, without fantasy matchups. You can set up a league later in Settings.")
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: 520, alignment: .leading)
+            Button("Continue Without a League") {
+                session.mode = .scoresOnly
+                session.restart()
+            }
+            Spacer()
+        }
+        .padding(32)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func load() {
+        loading = true
+        error = nil
+        let id = leagueID.trimmingCharacters(in: .whitespaces)
+        Task {
+            defer { loading = false }
+            do {
+                let client = MFLClient(year: Calendar.current.component(.year, from: .now), leagueID: id,
+                                       userAgent: LiveSession.userAgent)
+                league = try JSONDecoder().decode(FantasyLeague.self, from: try await client.league())
+            } catch {
+                self.error = "Couldn't load league \(id). Private leagues need MFL_APIKEY set."
+            }
+        }
+    }
+}
+
+/// The League section of Settings: the league and team, or scores only, and a way to change it.
+struct LeagueSettings: View {
+    @Environment(LiveSession.self) private var session
+
+    var body: some View {
+        switch session.mode {
+        case .scoresOnly:
+            LabeledContent("League", value: "Not using a league")
+            Text("Scores only: every NFL game's score and plays, and every game is announced.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            Button("Set Up League…") {
+                session.mode = .notSet
+                session.restart()
+            }
+        case .league, .notSet:
+            LabeledContent("League", value: session.league?.name ?? session.leagueID ?? "—")
+            LabeledContent("Your team", value: session.franchiseID.map(session.franchiseName) ?? "—")
+            Button("Change League…") {
+                session.mode = .notSet
+                session.restart()
+            }
+        }
+    }
+}
