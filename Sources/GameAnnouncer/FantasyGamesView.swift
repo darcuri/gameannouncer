@@ -44,7 +44,7 @@ private struct MatchupRow: View {
                     Spacer()
                     Text(franchise.score, format: .number.precision(.fractionLength(2)))
                         .monospacedDigit()
-                        .fontWeight(isLeading(franchise) ? .semibold : .regular)
+                        .fontWeight(matchup.isLeading(franchise.id) ? .semibold : .regular)
                 }
             }
         }
@@ -55,10 +55,6 @@ private struct MatchupRow: View {
     private var ordered: [LiveScoring.Franchise] {
         matchup.franchises.sorted { !$0.isHome && $1.isHome }
     }
-
-    private func isLeading(_ franchise: LiveScoring.Franchise) -> Bool {
-        matchup.franchises.allSatisfy { $0.id == franchise.id || $0.score < franchise.score }
-    }
 }
 
 private struct MatchupDetail: View {
@@ -67,41 +63,107 @@ private struct MatchupDetail: View {
 
     var body: some View {
         ScrollView {
-            HStack(alignment: .top, spacing: 16) {
-                ForEach(matchup.franchises.sorted { !$0.isHome && $1.isHome }, id: \.id) { franchise in
-                    TeamColumn(franchise: franchise, leading: isLeading(franchise))
+            VStack(spacing: 12) {
+                MatchupHeader(matchup: matchup, ordered: ordered)
+                HStack(alignment: .top, spacing: 16) {
+                    ForEach(ordered, id: \.id) { franchise in
+                        TeamColumn(franchise: franchise)
+                    }
                 }
             }
             .padding(16)
         }
     }
 
-    private func isLeading(_ franchise: LiveScoring.Franchise) -> Bool {
-        matchup.franchises.allSatisfy { $0.id == franchise.id || $0.score < franchise.score }
+    /// My team on the left when I'm in the matchup; otherwise away first, like a scoreboard.
+    private var ordered: [LiveScoring.Franchise] {
+        let scoreboard = matchup.franchises.sorted { !$0.isHome && $1.isHome }
+        guard let mine = scoreboard.first(where: { $0.id == session.franchiseID }) else { return scoreboard }
+        return [mine] + scoreboard.filter { $0.id != mine.id }
+    }
+}
+
+/// Both teams' names and scores in one card, with the margin between them and where each
+/// team's starters are in their games.
+private struct MatchupHeader: View {
+    @Environment(LiveSession.self) private var session
+    let matchup: LiveScoring.Matchup
+    let ordered: [LiveScoring.Franchise]
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 16) {
+            if let left = ordered.first {
+                side(left, alignment: .leading)
+            }
+            VStack(spacing: 4) {
+                Text("VS").font(.callout.weight(.semibold))
+                if let margin {
+                    Text(margin).font(.caption.monospacedDigit())
+                }
+            }
+            .foregroundStyle(.secondary)
+            .fixedSize()
+            if ordered.count > 1 {
+                side(ordered[1], alignment: .trailing)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func side(_ franchise: LiveScoring.Franchise, alignment: HorizontalAlignment) -> some View {
+        let leading = matchup.isLeading(franchise.id)
+        let progress = GameProgress.of(franchise, players: session.players, games: session.games)
+        return VStack(alignment: alignment, spacing: 2) {
+            HStack(spacing: 8) {
+                Text(session.franchiseName(franchise.id))
+                    .font(.title3.weight(.semibold))
+                    .lineLimit(1)
+                if franchise.id == session.franchiseID {
+                    Text("YOU")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 4))
+                }
+            }
+            Text(franchise.score, format: .number.precision(.fractionLength(2)))
+                .font(.system(size: 44, weight: .bold).monospacedDigit())
+                .foregroundStyle(leading ? Color.primary : Color.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(progress.summary)
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "up 0.10" or "down 0.10" when it's my matchup, "by 0.10" otherwise, or "tied".
+    private var margin: String? {
+        guard ordered.count == 2 else { return nil }
+        let difference = ordered[0].score - ordered[1].score
+        let amount = abs(difference).formatted(.number.precision(.fractionLength(2)))
+        if difference == 0 { return "tied" }
+        guard ordered[0].id == session.franchiseID else { return "by \(amount)" }
+        return difference > 0 ? "up \(amount)" : "down \(amount)"
     }
 }
 
 private struct TeamColumn: View {
     @Environment(LiveSession.self) private var session
     let franchise: LiveScoring.Franchise
-    let leading: Bool
     @State private var showBench = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(session.franchiseName(franchise.id))
-                    .font(.title3.bold())
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                Text(franchise.score, format: .number.precision(.fractionLength(2)))
-                    .font(.system(size: 30, weight: .bold).monospacedDigit())
-                    .foregroundStyle(leading ? Color.primary : Color.secondary)
-            }
-            Text("\(franchise.playersCurrentlyPlaying) playing · \(franchise.playersYetToPlay) yet to play")
-                .font(.callout)
+            Text("\(session.franchiseName(franchise.id)) · starters")
+                .font(.callout.weight(.semibold))
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
 
             Divider()
             PlayerTable(players: sorted(franchise.starters))

@@ -12,7 +12,7 @@ Live fantasy football scoring for [MyFantasyLeague](https://www.myfantasyleague.
 
 ### Fantasy Games
 
-Every matchup in your league, with live scores. Select one to see both teams' starters side by side, with points broken down by scoring category ("235 Passing Yards 9.40"), the NFL score once their game has kicked off, the game clock, and who has the ball (🏈) or is in the red zone (red 🏈). Players stay in a fixed order (position, then name), so rows don't jump around as scores change. A setting adds jersey numbers.
+Every matchup in your league, with live scores. Select one to see a scoreboard card (both scores, the margin, and how many of each team's starters are live, yet to play or final), then both teams' starters side by side, with points broken down by scoring category ("235 Passing Yards 9.40"), the NFL score once their game has kicked off, the game clock, and who has the ball (🏈) or is in the red zone (red 🏈). Players stay in a fixed order (position, then name), so rows don't jump around as scores change. A setting adds jersey numbers.
 
 Injury badges next to a name show the designation: Q, D, O, IR, SUS and so on. The name turns red if the status changes during the player's game, or if the play-by-play says they were hurt on a play and they haven't returned. Hover a badge for the details, and click a name for the latest news on that player (team defenses have none).
 
