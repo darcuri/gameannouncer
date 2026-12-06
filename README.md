@@ -34,6 +34,8 @@ Every game this week with score, clock, possession and red zone, plus which of y
 
 A running log of scores, turnovers, sacks and red-zone trips, tagged when they involve your players or your opponent's.
 
+The latest calls also run in a Live Calls column beside Fantasy Games and NFL Games when the window is wide enough. Click a call's speaker to hear it again, even when muted. Toggle the column from the toolbar or View › Show Live Calls (⌥⌘T).
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/plays-dark.png">
   <img alt="Touchdowns & Plays tab: a log of touchdowns, field goals, sacks, turnovers and red-zone trips" src="docs/screenshots/plays-light.png">

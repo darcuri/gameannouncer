@@ -85,6 +85,11 @@ final class LiveSession {
         didSet { Self.save(showJerseyNumbers, "showJerseyNumbers") }
     }
 
+    /// The Live Calls column beside Fantasy Games and NFL Games.
+    var showTicker = isDemo || UserDefaults.standard.object(forKey: "showTicker") as? Bool ?? true {
+        didSet { Self.save(showTicker, "showTicker") }
+    }
+
     private static func save(_ value: Any?, _ key: String) {
         guard !isDemo else { return }
         UserDefaults.standard.set(value, forKey: key)
@@ -322,6 +327,12 @@ final class LiveSession {
             guard !Task.isCancelled, self?.banner?.id == banner.id else { return }
             self?.banner = nil
         }
+    }
+
+    /// Says a logged play again, muted or not, since the user asked for it.
+    func replay(_ entry: LogEntry) {
+        speaker.stop()
+        speaker.say(entry.text)
     }
 
     func dismissBanner() {

@@ -24,26 +24,7 @@ struct PlayLogView: View {
             .padding(.vertical, 8)
 
             List(entries) { entry in
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(entry.time.formatted(date: .omitted, time: .shortened))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .frame(width: 64, alignment: .leading)
-                    Image(systemName: icon(entry.event.kind))
-                        .foregroundStyle(color(entry.event.kind))
-                        .frame(width: 18)
-                    Text(entry.text)
-                        .fontWeight(entry.involvesMine ? .semibold : .regular)
-                    Spacer()
-                    if entry.involvesMine {
-                        Text("Mine").font(.caption2.bold()).foregroundStyle(Color.accentColor)
-                    } else if entry.involvesOpponent {
-                        Text("Opp").font(.caption2.bold()).foregroundStyle(.orange)
-                    }
-                    if entry.spoken {
-                        Image(systemName: "speaker.wave.2").foregroundStyle(.secondary).help("Announced")
-                    }
-                }
+                PlayRow(entry: entry, style: .full)
             }
             .overlay {
                 if entries.isEmpty {
@@ -51,26 +32,6 @@ struct PlayLogView: View {
                                            description: Text("Plays appear here as they happen."))
                 }
             }
-        }
-    }
-
-    private func icon(_ kind: GameEvent.Kind) -> String {
-        switch SpokenCategory(kind) {
-        case .scoring, .fieldGoals: "flag.checkered"
-        case .turnovers: "arrow.triangle.2.circlepath"
-        case .sacks: "figure.american.football"
-        case .redZone: "exclamationmark.circle"
-        case .gameStatus: "clock"
-        }
-    }
-
-    private func color(_ kind: GameEvent.Kind) -> Color {
-        switch SpokenCategory(kind) {
-        case .scoring, .fieldGoals: .green
-        case .turnovers: .orange
-        case .sacks: .purple
-        case .redZone: .red
-        case .gameStatus: .secondary
         }
     }
 }

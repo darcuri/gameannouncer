@@ -34,7 +34,7 @@ enum Snapshots {
             NSApp.terminate(nil)
             return
         }
-        window.setContentSize(NSSize(width: 1180, height: 760))
+        window.setContentSize(NSSize(width: 1280, height: 760))
         window.center()
 
         for tab in RootTab.allCases {

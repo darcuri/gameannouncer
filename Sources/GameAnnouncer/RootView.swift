@@ -8,6 +8,12 @@ enum RootTab: String, CaseIterable {
 struct RootView: View {
     @Environment(LiveSession.self) private var session
     @Environment(\.openSettings) private var openSettings
+    /// Whether the window is wide enough for the Live Calls column (with hysteresis).
+    @State private var roomForTicker = true
+
+    private var showsTicker: Bool {
+        session.showTicker && session.selectedTab != .plays && roomForTicker
+    }
 
     var body: some View {
         @Bindable var session = session
@@ -34,6 +40,7 @@ struct RootView: View {
                         .tag(RootTab.plays)
                 }
                 .padding(.top, 6)
+                .modifier(TickerColumn(shown: showsTicker))
             } else {
                 LeagueSetupView()
             }
@@ -42,6 +49,10 @@ struct RootView: View {
         }
         .animation(.snappy, value: session.speaker.current == nil)
         .animation(.snappy, value: session.banner?.id)
+        .animation(.snappy, value: showsTicker)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            if width < 1140 { roomForTicker = false } else if width >= 1180 { roomForTicker = true }
+        }
         .navigationTitle(session.league.map { "GameAnnouncer — \($0.name)" } ?? "GameAnnouncer")
         .navigationSubtitle(session.week.map { "Week \($0)" } ?? "")
         .toolbar {
@@ -68,11 +79,36 @@ struct RootView: View {
                     Button { session.refreshNow() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                         .help("Refresh now (⌘R)")
                 }
+                ToolbarItem {
+                    Toggle(isOn: $session.showTicker) {
+                        Label("Live Calls", systemImage: "sidebar.right")
+                    }
+                    .help(roomForTicker || !session.showTicker
+                          ? (session.showTicker ? "Hide live calls (⌥⌘T)" : "Show live calls (⌥⌘T)")
+                          : "Live calls need a wider window")
+                }
             }
         }
         .task {
             session.start()
             await Snapshots.runIfRequested(session, openSettings: { openSettings() })
+        }
+    }
+}
+
+/// Puts the Live Calls column to the right of the tabs.
+private struct TickerColumn: ViewModifier {
+    let shown: Bool
+
+    func body(content: Content) -> some View {
+        HStack(spacing: 0) {
+            content
+            if shown {
+                Divider()
+                TickerView()
+                    .frame(width: 300)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
         }
     }
 }

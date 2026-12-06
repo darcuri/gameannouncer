@@ -39,7 +39,7 @@ struct GameAnnouncerApp: App {
               unbundled.string(forKey: "leagueID") != nil
         else { return }
         for key in ["leagueID", "franchiseID", "scope", "muted", "mutedCategories", "voice", "showJerseyNumbers",
-                    "persona", "speechRate", "speechPitch"] {
+                    "persona", "speechRate", "speechPitch", "showTicker"] {
             if let value = unbundled.object(forKey: key) { defaults.set(value, forKey: key) }
         }
     }
@@ -57,6 +57,8 @@ struct GameAnnouncerApp: App {
                     .keyboardShortcut("r")
                 Toggle("Mute Announcements", isOn: $session.muted)
                     .keyboardShortcut("m", modifiers: [.command, .shift])
+                Toggle("Show Live Calls", isOn: $session.showTicker)
+                    .keyboardShortcut("t", modifiers: [.command, .option])
             }
         }
 
