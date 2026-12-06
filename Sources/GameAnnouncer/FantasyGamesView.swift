@@ -243,7 +243,8 @@ private struct PlayerTable: View {
                         }
                         .font(.caption)
                         BreakdownText(lines: session.breakdowns[score.id].filter { $0.points != 0 })
-                        if let game, game.phase == .live, game.field != nil {
+                        // Only while this player's side of the ball is on the field.
+                        if let player, let game, game.field != nil, game.isOnField(player) {
                             FieldStripView(game: game, style: .compact)
                                 .padding(.top, 3)
                         }

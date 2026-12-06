@@ -49,3 +49,30 @@ private func game(_ phase: GameState.Phase, possession: String? = nil, redZone: 
     #expect(FantasyPlayer(id: "5", name: "Packers, Green Bay", position: "Def", team: NFLTeam(mfl: "GBP")).initials == "GB")
     #expect(FantasyPlayer(id: "6", name: "Cher", position: "WR", team: buf).initials == "C")
 }
+
+@Test func fieldStripFollowsTheUnitOnTheField() {
+    let rb = FantasyPlayer(id: "1", name: "Brooks, Tyler", position: "RB", team: buf)
+    let kicker = FantasyPlayer(id: "2", name: "Kick, Pat", position: "PK", team: buf)
+    let defense = FantasyPlayer(id: "3", name: "Bills, Buffalo", position: "Def", team: buf)
+    let linebacker = FantasyPlayer(id: "4", name: "Backer, Lee", position: "LB", team: buf)
+    let specialTeams = FantasyPlayer(id: "5", name: "Bills, Buffalo", position: "ST", team: buf)
+
+    let bufBall = game(.live, possession: "2")
+    #expect(bufBall.isOnField(rb))
+    #expect(bufBall.isOnField(kicker))
+    #expect(!bufBall.isOnField(defense))
+    #expect(!bufBall.isOnField(linebacker))
+    #expect(bufBall.isOnField(specialTeams))
+
+    let miaBall = game(.live, possession: "15")
+    #expect(!miaBall.isOnField(rb))
+    #expect(!miaBall.isOnField(kicker))
+    #expect(miaBall.isOnField(defense))
+    #expect(miaBall.isOnField(linebacker))
+
+    // No possession, not live, or not their game: nobody is on.
+    #expect(!game(.live).isOnField(rb))
+    #expect(!game(.live).isOnField(defense))
+    #expect(!game(.halftime, possession: "2").isOnField(rb))
+    #expect(!bufBall.isOnField(FantasyPlayer(id: "6", name: "Other, Guy", position: "RB", team: NFLTeam(mfl: "DAL"))))
+}
