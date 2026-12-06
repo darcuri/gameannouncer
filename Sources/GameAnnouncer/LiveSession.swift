@@ -51,15 +51,24 @@ final class LiveSession {
     /// separate demo copy of the app (`DemoLauncher`) rather than switching this one.
     static let isDemo = UserDefaults.standard.bool(forKey: "demo")
 
+    /// Where saved settings are read from. Demo mode reads an empty store instead, so the demo
+    /// and its screenshots look the same whatever the user has set. Launch flags such as
+    /// `-snapshotDir` and `-theme` are still seen, because every store includes them.
+    static let settings: UserDefaults = {
+        guard isDemo, let empty = UserDefaults(suiteName: "GameAnnouncer.demo") else { return .standard }
+        empty.removePersistentDomain(forName: "GameAnnouncer.demo")
+        return empty
+    }()
+
     // MARK: Settings (persisted, except in demo mode)
 
     /// A league, scores only, or not chosen yet (the setup screen). Saved as "leagueID",
     /// "franchiseID" and "scoresOnly".
     var mode: LeagueMode = isDemo
         ? .league(id: "DEMO", franchiseID: DemoData.myFranchise)
-        : LeagueMode(leagueID: UserDefaults.standard.string(forKey: "leagueID"),
-                     franchiseID: UserDefaults.standard.string(forKey: "franchiseID"),
-                     scoresOnly: UserDefaults.standard.bool(forKey: "scoresOnly")) {
+        : LeagueMode(leagueID: LiveSession.settings.string(forKey: "leagueID"),
+                     franchiseID: LiveSession.settings.string(forKey: "franchiseID"),
+                     scoresOnly: LiveSession.settings.bool(forKey: "scoresOnly")) {
         didSet {
             Self.save(mode.leagueID, "leagueID")
             Self.save(mode.franchiseID, "franchiseID")
@@ -68,22 +77,22 @@ final class LiveSession {
     }
     var leagueID: String? { mode.leagueID }
     var franchiseID: String? { mode.franchiseID }
-    var scope = FantasyContext.Scope(rawValue: UserDefaults.standard.string(forKey: "scope") ?? "") ?? .myGames {
+    var scope = FantasyContext.Scope(rawValue: LiveSession.settings.string(forKey: "scope") ?? "") ?? .myGames {
         didSet { Self.save(scope.rawValue, "scope") }
     }
-    var muted = isDemo || UserDefaults.standard.bool(forKey: "muted") {
+    var muted = isDemo || LiveSession.settings.bool(forKey: "muted") {
         didSet {
             Self.save(muted, "muted")
             if muted { speaker.stop() }
         }
     }
-    var mutedCategories = Set((UserDefaults.standard.stringArray(forKey: "mutedCategories") ?? []).compactMap(SpokenCategory.init)) {
+    var mutedCategories = Set((LiveSession.settings.stringArray(forKey: "mutedCategories") ?? []).compactMap(SpokenCategory.init)) {
         didSet { Self.save(mutedCategories.map(\.rawValue), "mutedCategories") }
     }
 
     /// A play is big when it's worth more than this many fantasy points to a starter in my
     /// matchup (strictly more: exactly 5.0 isn't big at the default).
-    var bigPlayThreshold = (UserDefaults.standard.object(forKey: "bigPlayThreshold") as? NSNumber)?.doubleValue ?? 5 {
+    var bigPlayThreshold = (LiveSession.settings.object(forKey: "bigPlayThreshold") as? NSNumber)?.doubleValue ?? 5 {
         didSet {
             Self.save(bigPlayThreshold, "bigPlayThreshold")
             rebuildValuer()
@@ -101,30 +110,30 @@ final class LiveSession {
     }
 
     /// "#17" next to player names.
-    var showJerseyNumbers = isDemo || UserDefaults.standard.object(forKey: "showJerseyNumbers") as? Bool ?? true {
+    var showJerseyNumbers = isDemo || LiveSession.settings.object(forKey: "showJerseyNumbers") as? Bool ?? true {
         didSet { Self.save(showJerseyNumbers, "showJerseyNumbers") }
     }
 
     /// ESPN headshots with a game-state ring in player rows. Off brings back the plain rows.
-    var showHeadshots = isDemo || UserDefaults.standard.object(forKey: "showHeadshots") as? Bool ?? true {
+    var showHeadshots = isDemo || LiveSession.settings.object(forKey: "showHeadshots") as? Bool ?? true {
         didSet { Self.save(showHeadshots, "showHeadshots") }
     }
 
     /// The Live Calls column beside Fantasy Games and NFL Games.
-    var showTicker = isDemo || UserDefaults.standard.object(forKey: "showTicker") as? Bool ?? true {
+    var showTicker = isDemo || LiveSession.settings.object(forKey: "showTicker") as? Bool ?? true {
         didSet { Self.save(showTicker, "showTicker") }
     }
 
     /// The sound played before a call, and which calls get it.
-    var stingerSound = StingerSound(rawValue: UserDefaults.standard.string(forKey: "stingerSound") ?? "") ?? .off {
+    var stingerSound = StingerSound(rawValue: LiveSession.settings.string(forKey: "stingerSound") ?? "") ?? .off {
         didSet { Self.save(stingerSound.rawValue, "stingerSound") }
     }
-    var stingerPolicy = StingerPolicy(rawValue: UserDefaults.standard.string(forKey: "stingerPolicy") ?? "") ?? .bigPlays {
+    var stingerPolicy = StingerPolicy(rawValue: LiveSession.settings.string(forKey: "stingerPolicy") ?? "") ?? .bigPlays {
         didSet { Self.save(stingerPolicy.rawValue, "stingerPolicy") }
     }
 
     /// Keeps the display from sleeping while at least one game is live or at halftime.
-    var keepDisplayAwake = UserDefaults.standard.bool(forKey: "keepDisplayAwake") {
+    var keepDisplayAwake = LiveSession.settings.bool(forKey: "keepDisplayAwake") {
         didSet {
             Self.save(keepDisplayAwake, "keepDisplayAwake")
             updateKeepAwake()
@@ -132,7 +141,7 @@ final class LiveSession {
     }
 
     /// Appearance: Automatic, Light, Dark, the high-contrast pair, or Midnight.
-    var theme = AppTheme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .automatic {
+    var theme = AppTheme(rawValue: LiveSession.settings.string(forKey: "theme") ?? "") ?? .automatic {
         didSet {
             Self.save(theme.rawValue, "theme")
             theme.apply()
