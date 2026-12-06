@@ -55,6 +55,11 @@ struct RootView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
             if width < 1140 { roomForTicker = false } else if width >= 1180 { roomForTicker = true }
         }
+        // MFL refused the league: polling has stopped until the user signs in (or cancels).
+        .sheet(isPresented: Binding(get: { session.signInReason != nil },
+                                    set: { if !$0 { session.signInReason = nil } })) {
+            MFLSignInView(reason: session.signInReason)
+        }
         .navigationTitle(session.league.map { "GameAnnouncer — \($0.name)" } ?? "GameAnnouncer")
         .navigationSubtitle(session.week.map { "Week \($0)" } ?? "")
         .toolbar {

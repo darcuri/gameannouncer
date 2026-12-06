@@ -11,6 +11,8 @@ struct LeagueSetupView: View {
     @State private var loading = false
     @State private var error: String?
     @State private var demoError: String?
+    @State private var needsSignIn = false
+    @State private var signingIn = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -45,6 +47,13 @@ struct LeagueSetupView: View {
             if let error {
                 Text(error).foregroundStyle(.red)
             }
+            if needsSignIn, !LiveSession.isDemo {
+                Button("Sign In to MyFantasyLeague…") { signingIn = true }
+            }
+            if !LiveSession.isDemo {
+                MFLAccountRow(signedOutLabel: "Private league?", onSignedIn: retryAfterSignIn)
+                    .frame(maxWidth: 520, alignment: .leading)
+            }
 
             Divider()
                 .frame(maxWidth: 520)
@@ -72,6 +81,13 @@ struct LeagueSetupView: View {
         }
         .padding(32)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .sheet(isPresented: $signingIn) {
+            MFLSignInView(reason: error, onSignedIn: retryAfterSignIn)
+        }
+    }
+
+    private func retryAfterSignIn() {
+        if leagueID.trimmingCharacters(in: .whitespaces).count >= 4 { load() }
     }
 
     private func tryDemo() {
@@ -88,15 +104,22 @@ struct LeagueSetupView: View {
     private func load() {
         loading = true
         error = nil
+        needsSignIn = false
         let id = leagueID.trimmingCharacters(in: .whitespaces)
         Task {
             defer { loading = false }
             do {
-                let client = MFLClient(year: Calendar.current.component(.year, from: .now), leagueID: id,
-                                       userAgent: LiveSession.userAgent)
+                let client = session.mflClient(year: Calendar.current.component(.year, from: .now), leagueID: id)
                 league = try JSONDecoder().decode(FantasyLeague.self, from: try await client.league())
+            } catch MFLAuthError.signInRequired {
+                league = nil
+                needsSignIn = LiveSession.apiKey == nil
+                self.error = session.mflAccount == nil
+                    ? "League \(id) is private. Sign in to MyFantasyLeague to load it."
+                    : "Your sign-in doesn't cover league \(id), or it has expired. Sign in again."
             } catch {
-                self.error = "Couldn't load league \(id). Private leagues need MFL_APIKEY set."
+                league = nil
+                self.error = "Couldn't load league \(id). Check the ID, or sign in if the league is private."
             }
         }
     }
@@ -123,6 +146,9 @@ struct LeagueSettings: View {
             Button("Change League…") {
                 session.mode = .notSet
                 session.restart()
+            }
+            if !LiveSession.isDemo {
+                MFLAccountRow()
             }
         }
     }
