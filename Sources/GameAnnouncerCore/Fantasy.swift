@@ -112,6 +112,26 @@ public struct PlayerNames: Sendable {
         return candidates.count == 1 ? candidates[0].displayName : fallback
     }
 
+    /// Every player "Bri.Thomas" could be on a team: initials that start the first name and the
+    /// same last name, ignoring case and suffixes. More than one means the text is ambiguous.
+    public func players(_ abbreviated: String, team: NFLTeam?) -> [FantasyPlayer] {
+        guard let dot = abbreviated.firstIndex(of: ".") else { return [] }
+        let last = abbreviated[abbreviated.index(after: dot)...].trimmingCharacters(in: .whitespaces).lowercased()
+        return (byLastName[last] ?? []).filter {
+            (team == nil || $0.team == team) && Self.matches(abbreviated, $0)
+        }
+    }
+
+    /// Whether ESPN's "Bri.Thomas" (or "A.St. Brown", "M.Penix") can be this player.
+    public static func matches(_ abbreviated: String, _ player: FantasyPlayer) -> Bool {
+        guard let dot = abbreviated.firstIndex(of: "."), !player.isTeamDefense else { return false }
+        let initials = abbreviated[..<dot].lowercased()
+        let last = abbreviated[abbreviated.index(after: dot)...].trimmingCharacters(in: .whitespaces).lowercased()
+        let playerLast = lastName(of: player).lowercased()
+        guard last == playerLast || last == withoutSuffix(playerLast) else { return false }
+        return !initials.isEmpty && firstName(of: player).lowercased().hasPrefix(initials)
+    }
+
     private static func lastName(of p: FantasyPlayer) -> String {
         String(p.name.split(separator: ",", maxSplits: 1).first ?? "").trimmingCharacters(in: .whitespaces)
     }
