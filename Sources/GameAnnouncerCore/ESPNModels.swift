@@ -5,9 +5,18 @@ import Foundation
 // right away rather than passing these around.
 
 public struct ESPNScoreboard: Decodable, Sendable {
+    public struct Season: Decodable, Sendable { public let type: Int? }
+    public struct Week: Decodable, Sendable { public let number: Int? }
+
     public let events: [ESPNEvent]
+    public let season: Season?
+    public let week: Week?
 
     public var games: [GameState] { events.compactMap(\.gameState) }
+
+    /// The regular-season week, for when there's no MFL league to ask. Nil in the preseason
+    /// and playoffs (season types 1 and 3), whose weeks restart at 1.
+    public var regularSeasonWeek: Int? { season?.type == 2 ? week?.number : nil }
 }
 
 public struct ESPNEvent: Decodable, Sendable {

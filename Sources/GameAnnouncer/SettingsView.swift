@@ -80,6 +80,8 @@ private struct SettingsPaneView: View {
                         Text("Games with my or my opponents' starters").tag(FantasyContext.Scope.myGames)
                         Text("Plays by my or my opponents' starters").tag(FantasyContext.Scope.myPlayers)
                     }
+                    .disabled(!session.mode.hasLeague)
+                    .help(session.mode.hasLeague ? "" : "Without a league, every game is announced")
                     ForEach(SpokenCategory.allCases) { category in
                         Toggle(category.label, isOn: Binding(
                             get: { !session.mutedCategories.contains(category) },
@@ -117,13 +119,7 @@ private struct SettingsPaneView: View {
                 }
             case .league:
                 Section("League") {
-                    LabeledContent("League", value: session.league?.name ?? session.leagueID ?? "—")
-                    LabeledContent("Your team", value: session.franchiseID.map(session.franchiseName) ?? "—")
-                    Button("Change League…") {
-                        session.leagueID = nil
-                        session.franchiseID = nil
-                        session.restart()
-                    }
+                    LeagueSettings()
                 }
             case .display:
                 Section("Display") {
