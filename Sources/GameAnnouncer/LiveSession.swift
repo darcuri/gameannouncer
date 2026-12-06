@@ -143,6 +143,8 @@ final class LiveSession {
     private(set) var refreshInterval: TimeInterval = 30
     private(set) var statusMessage = "Starting…"
     private(set) var errorMessage: String?
+    /// How the ESPN and MFL feeds have been doing, for the status bar.
+    private(set) var feedHealth = isDemo ? FeedHealth.demo : FeedHealth()
     /// The latest big play in scope. Shown even when muted, since mute only stops speech.
     private(set) var banner: BigPlayBanner?
 
@@ -305,6 +307,7 @@ final class LiveSession {
             let board = try JSONDecoder().decode(ESPNScoreboard.self, from: try await espn.scoreboard())
             games = board.games.sorted { ($0.kickoff ?? .distantFuture, $0.id) < ($1.kickoff ?? .distantFuture, $1.id) }
             events += differ.ingest(scoreboard: board.games, at: now)
+            feedHealth.record(.espnScoreboard, success: true, at: now)
 
             let liveIDs = board.events.filter(\.isLive).map(\.id)
             let espn = self.espn
@@ -318,6 +321,7 @@ final class LiveSession {
                 }
                 return results
             }
+            if !liveIDs.isEmpty { feedHealth.record(.espnPlays, success: summaries.count == liveIDs.count, at: now) }
             for summary in summaries {
                 let plays = summary.plays
                 events += differ.ingest(plays: plays, gameID: summary.eventID, at: now)
@@ -325,12 +329,20 @@ final class LiveSession {
                 injuries.ingest(espn: summary.injuryReports, gameID: summary.eventID)
             }
         } catch {
+            feedHealth.record(.espnScoreboard, success: false, at: now)
             problems.append("ESPN: \(error)")
         }
 
         do {
             let live = try JSONDecoder().decode(LiveScoring.self, from: try await mfl.liveScoring(week: week))
             liveScoring = live
+            feedHealth.record(.mflLiveScoring, success: true, at: now)
+            var hasher = Hasher()
+            for player in live.matchups.flatMap(\.franchises).flatMap(\.players) {
+                hasher.combine(player.id)
+                hasher.combine(player.score)
+            }
+            feedHealth.recordMFLScores(signature: hasher.finalize(), at: now)
             refreshJerseysIfNeeded(live: live, now: now)
             if let franchiseID, let players {
                 context = FantasyContext(franchiseID: franchiseID, liveScoring: live, players: players)
@@ -342,6 +354,7 @@ final class LiveSession {
                 if !parsed.byPlayer.isEmpty { breakdowns = parsed }
             }
         } catch {
+            feedHealth.record(.mflLiveScoring, success: false, at: now)
             problems.append("MFL: \(error)")
         }
 

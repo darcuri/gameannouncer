@@ -33,7 +33,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var size: CGSize {
         switch self {
         case .commentator: CGSize(width: 600, height: 640)
-        case .announcements: CGSize(width: 520, height: 700)
+        case .announcements: CGSize(width: 520, height: 670)
         case .league: CGSize(width: 520, height: 230)
         case .display: CGSize(width: 520, height: 260)
         case .general: CGSize(width: 520, height: 150)

@@ -162,6 +162,7 @@ struct StatusBar: View {
                 Text(session.statusMessage)
             }
             Spacer()
+            FeedHealthIndicator()
             if let last = session.lastUpdate {
                 Text("Updated \(last.formatted(date: .omitted, time: .standard))")
                     .foregroundStyle(.secondary)
