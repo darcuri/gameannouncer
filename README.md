@@ -23,7 +23,7 @@ Injury badges next to a name show the designation: Q, D, O, IR, SUS and so on. T
 
 ### NFL Games
 
-Every game this week with score, records, clock, TV network, possession and red zone, each team shown as a monogram in its colors, plus which of your starters and your opponents' are playing in it. Live games get a field strip: the ball's spot, the down and distance, the line to gain, which way the offense is going, red-zone shading and the last play. Player rows on the Fantasy Games tab show a thin version of it while their game is on.
+Every game this week with score, records, clock, TV network, possession and red zone, each team shown as a monogram in its colors, plus which of your starters and your opponents' are playing in it. Live games get a field strip: the ball's spot, the down and distance, the line to gain, which way the offense is going, red-zone shading and the last play. Player rows on the Fantasy Games tab show a thin version of it while that player's side of the ball is on the field: offense when their team has the ball, defense when the other team does.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/nfl-dark.png">
