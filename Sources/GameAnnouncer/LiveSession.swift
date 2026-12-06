@@ -41,6 +41,16 @@ struct LogEntry: Identifiable {
     let spoken: Bool
 }
 
+/// A touchdown, safety or takeaway shown across the top of the window for a few seconds.
+struct BigPlayBanner: Identifiable {
+    let id = UUID()
+    let kind: GameEvent.Kind
+    let label: String
+    let text: String
+    let mine: Bool
+    let opp: Bool
+}
+
 /// Owns polling, event detection and announcements for one league + franchise.
 @MainActor
 @Observable
@@ -75,6 +85,16 @@ final class LiveSession {
         didSet { Self.save(showJerseyNumbers, "showJerseyNumbers") }
     }
 
+    /// ESPN headshots with a game-state ring in player rows. Off brings back the plain rows.
+    var showHeadshots = isDemo || UserDefaults.standard.object(forKey: "showHeadshots") as? Bool ?? true {
+        didSet { Self.save(showHeadshots, "showHeadshots") }
+    }
+
+    /// The Live Calls column beside Fantasy Games and NFL Games.
+    var showTicker = isDemo || UserDefaults.standard.object(forKey: "showTicker") as? Bool ?? true {
+        didSet { Self.save(showTicker, "showTicker") }
+    }
+
     private static func save(_ value: Any?, _ key: String) {
         guard !isDemo else { return }
         UserDefaults.standard.set(value, forKey: key)
@@ -99,6 +119,8 @@ final class LiveSession {
     private(set) var refreshInterval: TimeInterval = 30
     private(set) var statusMessage = "Starting…"
     private(set) var errorMessage: String?
+    /// The latest big play in scope. Shown even when muted, since mute only stops speech.
+    private(set) var banner: BigPlayBanner?
 
     let speaker = Speaker()
 
@@ -107,10 +129,14 @@ final class LiveSession {
     private var injuriesFetched: Date?
     private var newsCache: [String: (fetched: Date, items: [PlayerNewsItem])] = [:]
     private var names: PlayerNames?
+    private var jerseys = JerseyOverrides()
+    private var jerseysFetched: Date?
+    private var jerseyTask: Task<Void, Never>?
     private var mfl: MFLClient?
     private let espn = ESPNClient(userAgent: LiveSession.userAgent)
     private var loop: Task<Void, Never>?
     private var pause: Task<Void, Never>?
+    private var bannerDismissal: Task<Void, Never>?
 
     static let userAgent = ProcessInfo.processInfo.environment["MFL_USER_AGENT"] ?? "GameAnnouncer/0.1"
 
@@ -137,6 +163,11 @@ final class LiveSession {
         games = DemoData.games
         injuries = DemoData.injuries
         for event in DemoData.events { record(event) }
+        // Demo mode is muted, so seed the strip and banner for screenshots. The banner stays put.
+        if let touchdown = log.first(where: { $0.event.kind == .touchdown }) {
+            showBanner(for: touchdown)
+            speaker.showForDemo(current: touchdown.text, queued: 1)
+        }
         lastUpdate = DemoData.now
         // Start the refresh countdown partway through, like a live session between updates.
         refreshInterval = 30
@@ -147,11 +178,15 @@ final class LiveSession {
     func restart() {
         loop?.cancel()
         pause?.cancel()
+        jerseyTask?.cancel()
+        jerseyTask = nil
+        jerseysFetched = nil
         loop = nil
         differ = EventDiffer()
         injuries = InjuryTracker()
         injuriesFetched = nil
         log = []
+        dismissBanner()
         league = nil
         liveScoring = nil
         breakdowns = ScoringBreakdowns(byPlayer: [:])
@@ -179,7 +214,7 @@ final class LiveSession {
             league = try JSONDecoder().decode(FantasyLeague.self, from: try await client.league())
             statusMessage = "Loading players…"
             let db = try await loadPlayers(client: client, year: year)
-            players = db
+            players = db.applying(jerseys)
             names = PlayerNames(db)
             errorMessage = nil
         } catch {
@@ -248,6 +283,7 @@ final class LiveSession {
         do {
             let live = try JSONDecoder().decode(LiveScoring.self, from: try await mfl.liveScoring(week: week))
             liveScoring = live
+            refreshJerseysIfNeeded(live: live, now: now)
             if let franchiseID, let players {
                 context = FantasyContext(franchiseID: franchiseID, liveScoring: live, players: players)
             }
@@ -282,12 +318,38 @@ final class LiveSession {
         let involvement = context?.involvement(in: event) ?? []
         let relevant = context?.isRelevant(event, scope: scope) ?? true
         let speak = relevant && !muted && !mutedCategories.contains(SpokenCategory(event.kind))
-        let text = Announcement.text(for: event, names: names)
+        let text = Announcement.text(for: event, names: names, style: speaker.style)
         log.insert(LogEntry(time: event.observedAt, event: event, text: text,
                             involvesMine: involvement.contains(where: \.isMine),
                             involvesOpponent: involvement.contains { !$0.isMine },
                             spoken: speak), at: 0)
         if speak { speaker.say(text) }
+        if relevant, let entry = log.first { showBanner(for: entry) }
+    }
+
+    private func showBanner(for entry: LogEntry) {
+        guard let label = Announcement.bannerLabel(for: entry.event.kind) else { return }
+        let banner = BigPlayBanner(kind: entry.event.kind, label: label, text: entry.text,
+                                   mine: entry.involvesMine, opp: entry.involvesOpponent)
+        self.banner = banner
+        bannerDismissal?.cancel()
+        guard !Self.isDemo else { return }
+        bannerDismissal = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            guard !Task.isCancelled, self?.banner?.id == banner.id else { return }
+            self?.banner = nil
+        }
+    }
+
+    /// Says a logged play again, muted or not, since the user asked for it.
+    func replay(_ entry: LogEntry) {
+        speaker.stop()
+        speaker.say(entry.text)
+    }
+
+    func dismissBanner() {
+        bannerDismissal?.cancel()
+        banner = nil
     }
 
     // MARK: Player database cache
@@ -305,6 +367,47 @@ final class LiveSession {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try? data.write(to: file)
         return try JSONDecoder().decode(PlayerDatabase.self, from: data)
+    }
+
+    // MARK: Jersey numbers
+
+    /// MFL's jersey numbers are often stale or missing, so prefer ESPN's team rosters. One
+    /// low-priority fetch per NFL team with a rostered player, at most daily, never in demo mode.
+    private func refreshJerseysIfNeeded(live: LiveScoring, now: Date) {
+        guard !Self.isDemo, jerseyTask == nil, let players else { return }
+        if let jerseysFetched, now.timeIntervalSince(jerseysFetched) < 86_400 { return }
+        let rostered = Set(live.matchups.flatMap(\.franchises).flatMap(\.players).map(\.id))
+        let teams = Set(rostered.compactMap { players.players[$0]?.team.espnRosterAbbreviation }).sorted()
+        guard !teams.isEmpty else { return }
+        let espn = self.espn
+        jerseyTask = Task(priority: .background) { [weak self] in
+            var fetched = JerseyOverrides()
+            var complete = true
+            for team in teams {
+                if Task.isCancelled { return }
+                if let data = try? await espn.roster(teamAbbreviation: team),
+                   let overrides = try? JerseyOverrides(rosterJSON: data) {
+                    fetched.merge(overrides)
+                } else {
+                    complete = false
+                }
+            }
+            self?.applyJerseys(fetched, complete: complete)
+        }
+    }
+
+    private func applyJerseys(_ fetched: JerseyOverrides, complete: Bool) {
+        jerseyTask = nil
+        // After a partial failure keep what we got and try again on a later refresh.
+        if complete { jerseysFetched = .now }
+        guard !fetched.isEmpty else { return }
+        jerseys.merge(fetched)
+        guard let current = players else { return }
+        let updated = current.applying(jerseys)
+        players = updated
+        if let franchiseID, let liveScoring {
+            context = FantasyContext(franchiseID: franchiseID, liveScoring: liveScoring, players: updated)
+        }
     }
 
     // MARK: Lookups for views

@@ -29,6 +29,14 @@ public struct FantasyPlayer: Sendable, Equatable, Hashable {
         return parts.count == 2 ? "\(parts[1]) \(parts[0])" : name
     }
 
+    /// "JC" for "Chase, Ja'Marr", for a headshot placeholder. Team defenses use the team code.
+    public var initials: String {
+        if isTeamDefense { return team.espnAbbreviation }
+        let parts = name.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+        let ordered = parts.count == 2 ? [parts[1], parts[0]] : name.split(separator: " ").map(String.init)
+        return String(ordered.compactMap(\.first).prefix(2)).uppercased()
+    }
+
     /// "J.Chase", the form ESPN's raw play-by-play uses.
     var abbreviatedName: String? {
         let parts = name.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
@@ -304,5 +312,64 @@ public struct FantasyContext: Sendable {
         case .myPlayers:
             return !involvement(in: event).isEmpty
         }
+    }
+}
+
+extension LiveScoring.Matchup {
+    /// True when this franchise has strictly more points than every other team in the matchup.
+    public func isLeading(_ franchiseID: String) -> Bool {
+        guard let leader = franchises.first(where: { $0.id == franchiseID }) else { return false }
+        return franchises.allSatisfy { $0.id == franchiseID || $0.score < leader.score }
+    }
+}
+
+/// Where a franchise's starters are in their NFL games: "7 live · 1 yet · 1 final".
+///
+/// MFL's live scoring counts players playing and yet to play, but not finished ones:
+/// `gameSecondsRemaining` is 0 both after a game and on a bye. So the counts come from each
+/// starter's ESPN game instead, falling back to MFL's when there are no ESPN games at all.
+public struct GameProgress: Sendable, Equatable {
+    public var live: Int
+    public var yet: Int
+    public var final: Int
+    public var bye: Int
+    /// False when the counts are MFL's, which can't tell a finished game from a bye.
+    public var knowsFinal: Bool
+
+    public init(live: Int = 0, yet: Int = 0, final: Int = 0, bye: Int = 0, knowsFinal: Bool = true) {
+        self.live = live
+        self.yet = yet
+        self.final = final
+        self.bye = bye
+        self.knowsFinal = knowsFinal
+    }
+
+    /// Counts a franchise's starters by the phase of their team's game. Halftime counts as
+    /// live; a starter whose team has no game this week is on a bye. Starters missing from
+    /// the player database aren't counted.
+    public static func of(_ franchise: LiveScoring.Franchise, players: PlayerDatabase?, games: [GameState]) -> GameProgress {
+        guard !games.isEmpty, let players else {
+            return GameProgress(live: franchise.playersCurrentlyPlaying, yet: franchise.playersYetToPlay, knowsFinal: false)
+        }
+        var progress = GameProgress()
+        for starter in franchise.starters {
+            guard let team = players.players[starter.id]?.team else { continue }
+            switch games.first(where: { $0.teams.contains(team) })?.phase {
+            case .scheduled: progress.yet += 1
+            case .live, .halftime: progress.live += 1
+            case .final: progress.final += 1
+            case nil: progress.bye += 1
+            }
+        }
+        return progress
+    }
+
+    /// "7 live · 1 yet · 1 final", plus "1 bye" when there is one. No final count when it
+    /// isn't known.
+    public var summary: String {
+        var parts = ["\(live) live", "\(yet) yet"]
+        if knowsFinal { parts.append("\(final) final") }
+        if bye > 0 { parts.append("\(bye) bye") }
+        return parts.joined(separator: " · ")
     }
 }

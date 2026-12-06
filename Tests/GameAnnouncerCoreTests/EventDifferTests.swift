@@ -270,6 +270,23 @@ private func announce(_ kind: PlayKind, home: Int = 0, offense: String, _ text: 
         == "Fumble, D.J. Moore fumbles and is recovered by Baltimore Ravens T.J. Tampa.")
 }
 
+// ESPN files an interception the defender fumbles back as the offense's "Fumble Recovery
+// (Opponent)" play (seen live: SF picked off NYG, then NYG recovered). The offense recovered,
+// so the call must not credit the intercepting team.
+private let pickThenFumble = "T.Huntley pass deep left intended for X.Ray INTERCEPTED by T.Parker at BUF 30. T.Parker to BUF 30 for no gain (X.Ray). FUMBLES (X.Ray), RECOVERED by BLT-T.Tampa at BUF 32."
+
+@Test func interceptionFumbledBackCreditsTheRecoveringTeam() throws {
+    let expected = "Interception, Buffalo Bills, T.J. Parker picks off Tyler Huntley, then fumbles. Recovered by Baltimore Ravens T.J. Tampa."
+    #expect(try announce(.fumbleLost, offense: "33", pickThenFumble) == expected)
+    #expect(try announce(.interception, offense: "33", pickThenFumble) == expected)
+}
+
+@Test func fumbleUsesTheTeamNamedInTheRecovery() throws {
+    // Without a team prefix the defense is assumed, as before.
+    #expect(try announce(.fumbleLost, offense: "2", "J.Allen pass short middle to D.Moore to BLT 21 for 18 yards (R.Smith). FUMBLES (R.Smith), RECOVERED by T.Tampa at BLT 18.")
+        == "Fumble, D.J. Moore fumbles and is recovered by Baltimore Ravens T.J. Tampa.")
+}
+
 @Test func stripSackIsAFumble() throws {
     #expect(PlayKind(espnType: "Sack Opp Fumble Recovery", isScoring: false) == .fumbleLost)
     let text = "(Shotgun) T.Huntley sacked at BLT 31 for -9 yards (C.Bishop). FUMBLES (C.Bishop), touched at BLT 22, RECOVERED by BUF-T.Parker at BLT 20."
