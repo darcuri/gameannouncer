@@ -15,6 +15,11 @@ struct RootView: View {
         session.showTicker && session.selectedTab != .plays && roomForTicker
     }
 
+    /// "Touchdowns & Plays (3)". `.badge` doesn't render on a macOS TabView tab item.
+    private func tabTitle(_ title: String, _ unread: Int) -> String {
+        unread > 0 ? "\(title) (\(unread))" : title
+    }
+
     var body: some View {
         @Bindable var session = session
         VStack(spacing: 0) {
@@ -33,10 +38,10 @@ struct RootView: View {
                         .tabItem { Text("Fantasy Games") }
                         .tag(RootTab.fantasy)
                     NFLGamesView()
-                        .tabItem { Text("NFL Games") }
+                        .tabItem { Text(tabTitle("NFL Games", session.unread.scores)) }
                         .tag(RootTab.nfl)
                     PlayLogView()
-                        .tabItem { Text("Touchdowns & Plays") }
+                        .tabItem { Text(tabTitle("Touchdowns & Plays", session.unread.plays)) }
                         .tag(RootTab.plays)
                 }
                 .padding(.top, 6)

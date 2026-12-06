@@ -102,7 +102,26 @@ final class LiveSession {
 
     var isConfigured: Bool { leagueID != nil && franchiseID != nil }
 
-    var selectedTab = RootTab.fantasy
+    var selectedTab = RootTab.fantasy {
+        didSet { clearUnread(for: selectedTab) }
+    }
+
+    // MARK: Unread counts on tabs
+
+    /// Plays logged, and scoring plays among them, since each tab was last viewed.
+    private(set) var unread = UnreadCounts()
+
+    private func noteUnread(_ event: GameEvent) {
+        unread.noteLogged(event.kind, viewingPlays: selectedTab == .plays, viewingScores: selectedTab == .nfl)
+    }
+
+    private func clearUnread(for tab: RootTab) {
+        switch tab {
+        case .plays: unread.plays = 0
+        case .nfl: unread.scores = 0
+        case .fantasy: break
+        }
+    }
 
     // MARK: Live state
 
@@ -168,6 +187,8 @@ final class LiveSession {
             showBanner(for: touchdown)
             speaker.showForDemo(current: touchdown.text, queued: 1)
         }
+        // Screenshots capture fantasy, nfl, plays in order: the tab being captured shows none.
+        unread = UnreadCounts(plays: 4, scores: 2)
         lastUpdate = DemoData.now
         // Start the refresh countdown partway through, like a live session between updates.
         refreshInterval = 30
@@ -323,6 +344,7 @@ final class LiveSession {
                             involvesMine: involvement.contains(where: \.isMine),
                             involvesOpponent: involvement.contains { !$0.isMine },
                             spoken: speak), at: 0)
+        noteUnread(event)
         if speak { speaker.say(text) }
         if relevant, let entry = log.first { showBanner(for: entry) }
     }
