@@ -7,6 +7,7 @@ enum RootTab: String, CaseIterable {
 
 struct RootView: View {
     @Environment(LiveSession.self) private var session
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         @Bindable var session = session
@@ -55,6 +56,9 @@ struct RootView: View {
                     .help("Which plays are announced out loud")
                 }
                 ToolbarItem {
+                    CommentatorMenu()
+                }
+                ToolbarItem {
                     Toggle(isOn: $session.muted) {
                         Label("Mute", systemImage: session.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                     }
@@ -68,8 +72,42 @@ struct RootView: View {
         }
         .task {
             session.start()
-            await Snapshots.runIfRequested(session)
+            await Snapshots.runIfRequested(session, openSettings: { openSettings() })
         }
+    }
+}
+
+/// Toolbar menu showing who's calling the plays and for which games; switches commentator.
+struct CommentatorMenu: View {
+    @Environment(LiveSession.self) private var session
+
+    private var scopeLabel: String {
+        switch session.scope {
+        case .all: "All games"
+        case .myGames: "My games"
+        case .myPlayers: "My players"
+        }
+    }
+
+    var body: some View {
+        let speaker = session.speaker
+        Menu {
+            Picker("Commentator", selection: Binding(
+                get: { speaker.personaID },
+                set: { id in Persona.named(id).map(speaker.choose) }
+            )) {
+                ForEach(Persona.all) { persona in
+                    Text("\(persona.name) (\(persona.region))").tag(Optional(persona.id))
+                }
+            }
+            .pickerStyle(.inline)
+            Divider()
+            SettingsLink { Text("Fine-tune…") }
+        } label: {
+            Label("\(speaker.persona?.name ?? "Custom voice") · \(scopeLabel)", systemImage: "mic")
+                .labelStyle(.titleAndIcon)
+        }
+        .help("Commentator, and which plays are announced")
     }
 }
 

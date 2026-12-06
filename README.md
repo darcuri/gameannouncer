@@ -46,7 +46,9 @@ Every play in the log is spoken with macOS's built-in voices, for example:
 - "Touchdown, Seattle Seahawks Defense, Kendrick Monroe, 38 yard interception."
 - "Sack, Buffalo Bills, Caleb Dunn sacked by Victor Okafor for 7 yards."
 
-"Field goals" is its own toggle, separate from touchdowns and other scores. You can announce every NFL game, only games with your matchup's starters, or only plays by those starters. Each type of announcement can be turned off, and you can pick the voice.
+"Field goals" is its own toggle, separate from touchdowns and other scores. You can announce every NFL game, only games with your matchup's starters, or only plays by those starters. Each type of announcement can be turned off.
+
+Pick a commentator in Settings or from the toolbar: six styles, from a steady American booth voice to a dry London one, each with its own pace, pitch and way of calling big plays ("TOUCHDOWN!" or a calmer read). The app uses the best installed voice for each and suggests downloading a Premium or Enhanced voice if only a standard one is available. Fine-tune adjusts speed and pitch or picks a specific system voice.
 
 While an announcement is being spoken, a strip under the toolbar shows it, how many more are queued, and a Stop button that also clears the queue. Touchdowns, safeties, interceptions and lost fumbles in your announcement scope also get a banner for a few seconds, even when muted.
 

@@ -1,8 +1,10 @@
 import AVFoundation
+import GameAnnouncerCore
 import Observation
 
 /// Speaks announcements one after another using the system voices, and publishes what it's
-/// saying now and how much is waiting, for the now-speaking strip.
+/// saying now and how much is waiting, for the now-speaking strip. How it sounds comes from
+/// the chosen commentator (`Persona`), with optional fine-tuning on top.
 @MainActor
 @Observable
 final class Speaker {
@@ -17,14 +19,95 @@ final class Speaker {
     /// Announcements waiting behind `current`.
     private(set) var queued = 0
 
-    var voiceIdentifier: String? = UserDefaults.standard.string(forKey: "voice") {
-        didSet { UserDefaults.standard.set(voiceIdentifier, forKey: "voice") }
+    // MARK: Commentator and fine-tuning (persisted, except in demo mode)
+
+    /// The chosen commentator's ID, or nil for a custom voice: settings from before
+    /// commentators existed that picked a system voice keep it.
+    private(set) var personaID: String? {
+        didSet { Self.save(personaID, "persona") }
+    }
+    /// A specific system voice instead of the commentator's pick.
+    var voiceIdentifier: String? {
+        didSet { Self.save(voiceIdentifier, "voice") }
+    }
+    /// Speed and pitch instead of the commentator's.
+    var rateOverride: Float? {
+        didSet { Self.save(rateOverride, "speechRate") }
+    }
+    var pitchOverride: Float? {
+        didSet { Self.save(pitchOverride, "speechPitch") }
     }
 
+    var persona: Persona? { Persona.named(personaID) }
+    var rate: Float { rateOverride ?? persona?.rate ?? AVSpeechUtteranceDefaultSpeechRate }
+    var pitch: Float { pitchOverride ?? persona?.pitch ?? 1 }
+    var style: AnnouncementStyle { persona?.style ?? .standard }
+    var isFineTuned: Bool { voiceIdentifier != nil || rateOverride != nil || pitchOverride != nil }
+
     init() {
+        let defaults = UserDefaults.standard
+        let savedVoice = defaults.string(forKey: "voice")
+        voiceIdentifier = savedVoice
+        rateOverride = (defaults.object(forKey: "speechRate") as? NSNumber)?.floatValue
+        pitchOverride = (defaults.object(forKey: "speechPitch") as? NSNumber)?.floatValue
+        if let saved = Persona.named(defaults.string(forKey: "persona")) {
+            personaID = saved.id
+        } else if savedVoice == nil {
+            personaID = Persona.all[0].id
+            Self.save(personaID, "persona") // so a voice chosen later reads as fine-tuning, not custom
+        }
         let delegate = SpeechDelegate(speaker: self)
         self.delegate = delegate
         synthesizer.delegate = delegate
+    }
+
+    private static func save(_ value: Any?, _ key: String) {
+        guard !LiveSession.isDemo else { return }
+        UserDefaults.standard.set(value, forKey: key)
+    }
+
+    /// Switches commentator and drops any fine-tuning.
+    func choose(_ persona: Persona) {
+        personaID = persona.id
+        resetFineTuning()
+    }
+
+    func resetFineTuning() {
+        voiceIdentifier = nil
+        rateOverride = nil
+        pitchOverride = nil
+    }
+
+    /// Stops whatever is playing and calls a sample play the way `persona` would.
+    func sample(_ persona: Persona) {
+        stop()
+        let fineTuned = persona.id == personaID
+        speak(persona.sampleText, voice: fineTuned ? resolvedVoice() : Self.bestVoice(for: persona),
+              rate: fineTuned ? rate : persona.rate, pitch: fineTuned ? pitch : persona.pitch)
+    }
+
+    // MARK: Voices
+
+    /// The voice announcements use now.
+    func resolvedVoice() -> AVSpeechSynthesisVoice? {
+        if let voiceIdentifier, let voice = AVSpeechSynthesisVoice(identifier: voiceIdentifier) { return voice }
+        if let persona { return Self.bestVoice(for: persona) }
+        return AVSpeechSynthesisVoice(language: "en-US")
+    }
+
+    /// The best installed voice for a commentator. Looked up each time, so a voice the user
+    /// downloads is used straight away.
+    static func bestVoice(for persona: Persona,
+                          among voices: [AVSpeechSynthesisVoice] = AVSpeechSynthesisVoice.speechVoices())
+        -> AVSpeechSynthesisVoice? {
+        let candidates = voices.map {
+            VoiceCandidate(identifier: $0.identifier, name: $0.name, language: $0.language,
+                           quality: VoiceQuality(rawValue: $0.quality.rawValue) ?? .standard)
+        }
+        guard let pick = Persona.pickVoice(candidates: candidates, locale: persona.locale,
+                                           preferredNames: persona.preferredNames)
+        else { return AVSpeechSynthesisVoice(language: persona.locale) }
+        return voices.first { $0.identifier == pick.identifier }
     }
 
     static var englishVoices: [AVSpeechSynthesisVoice] {
@@ -34,9 +117,14 @@ final class Speaker {
     }
 
     func say(_ text: String) {
+        speak(text, voice: resolvedVoice(), rate: rate, pitch: pitch)
+    }
+
+    private func speak(_ text: String, voice: AVSpeechSynthesisVoice?, rate: Float, pitch: Float) {
         let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = voiceIdentifier.flatMap(AVSpeechSynthesisVoice.init(identifier:))
-            ?? AVSpeechSynthesisVoice(language: "en-US")
+        utterance.voice = voice ?? AVSpeechSynthesisVoice(language: "en-US")
+        utterance.rate = rate
+        utterance.pitchMultiplier = pitch
         pending.append(utterance)
         publish()
         synthesizer.speak(utterance) // queued behind anything already speaking

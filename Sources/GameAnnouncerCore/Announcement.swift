@@ -1,13 +1,65 @@
 import Foundation
 
+/// How a commentator calls the big plays. Only touchdowns, safeties, takeaways and sacks
+/// change; everything else reads the same in every style.
+public enum AnnouncementStyle: String, Sendable, CaseIterable {
+    /// The plain call.
+    case standard
+    /// "TOUCHDOWN! Buffalo Bills! Josh Allen 5 yard run! Buffalo Bills lead 7 to 0."
+    case hype
+    /// No exclamation marks: "Touchdown, Buffalo Bills. Josh Allen 5 yard run. …"
+    case measured
+}
+
 /// Turns events into the sentences GameAnnouncer speaks.
 public enum Announcement {
     /// Just the play and the score. Fantasy involvement decides whether an event is spoken
     /// (see `FantasyContext.isRelevant`), but isn't read out. `names` expands ESPN's
     /// abbreviated play-by-play names ("T.Parker") for sack calls.
-    public static func text(for event: GameEvent, names: PlayerNames? = nil) -> String {
+    public static func text(for event: GameEvent, names: PlayerNames? = nil, style: AnnouncementStyle = .standard) -> String {
         // Names like "Michael Penix Jr." already end the sentence.
-        sentence(for: event, names: names).replacingOccurrences(of: "..", with: ".")
+        let text = sentence(for: event, names: names).replacingOccurrences(of: "..", with: ".")
+        return styled(text, for: event, style: style)
+    }
+
+    // MARK: Styles
+
+    private static let styledKinds: Set<GameEvent.Kind> = [.touchdown, .safety, .interception, .fumbleLost, .sack]
+
+    /// A small pass over the finished sentence. `.standard` returns it untouched.
+    static func styled(_ text: String, for event: GameEvent, style: AnnouncementStyle) -> String {
+        guard style != .standard, styledKinds.contains(event.kind) else { return text }
+        let result: String
+        switch style {
+        case .standard:
+            return text
+        case .hype:
+            // Split off the score line so the play itself can end with a bang.
+            let score = event.tryPending ? "" : scoreLine(event)
+            let hasScore = !score.isEmpty && text.hasSuffix(score)
+            var body = hasScore ? String(text.dropLast(score.count)) : text
+            if let lead = ["Touchdown", "Safety", "Interception", "Fumble", "Sack"].first(where: {
+                body.hasPrefix($0 + ",") || body.hasPrefix($0 + "!")
+            }) {
+                let rest = body.dropFirst(lead.count + 1).drop { $0 == " " }
+                let shout = lead == "Touchdown" ? "TOUCHDOWN" : lead
+                body = "\(shout)! " + rest.prefix(1).uppercased() + rest.dropFirst()
+            }
+            if body.hasSuffix(".") { body.removeLast() }
+            result = body + "!" + (hasScore ? score : "")
+        case .measured:
+            result = text.replacingOccurrences(of: "!", with: ".")
+        }
+        return cleanPunctuation(result)
+    }
+
+    /// Collapses what the style passes can leave behind: "!!", "!.", ".!", "..".
+    private static func cleanPunctuation(_ text: String) -> String {
+        var text = text
+        for (doubled, single) in [("!!", "!"), ("!.", "!"), (".!", "!"), ("..", "."), (",!", "!"), (",.", ".")] {
+            while text.contains(doubled) { text = text.replacingOccurrences(of: doubled, with: single) }
+        }
+        return text
     }
 
     private static func sentence(for event: GameEvent, names: PlayerNames?) -> String {

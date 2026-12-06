@@ -77,11 +77,11 @@ struct PlayLogView: View {
 
 struct SettingsView: View {
     @Environment(LiveSession.self) private var session
-    @State private var voice = ""
 
     var body: some View {
         @Bindable var session = session
         Form {
+            CommentatorPicker()
             Section("League") {
                 LabeledContent("League", value: session.league?.name ?? session.leagueID ?? "—")
                 LabeledContent("Your team", value: session.franchiseID.map(session.franchiseName) ?? "—")
@@ -105,21 +105,12 @@ struct SettingsView: View {
                         }
                     ))
                 }
-                Picker("Voice", selection: $voice) {
-                    Text("System default").tag("")
-                    ForEach(Speaker.englishVoices, id: \.identifier) { v in
-                        Text("\(v.name) (\(v.language))").tag(v.identifier)
-                    }
-                }
-                .onChange(of: voice) { session.speaker.voiceIdentifier = voice.isEmpty ? nil : voice }
-                Button("Test Voice") { session.speaker.say("Touchdown, Carolina Panthers Defense, Jaycee Horn, 46 yard interception.") }
             }
             Section("Display") {
                 Toggle("Show jersey numbers", isOn: $session.showJerseyNumbers)
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480)
-        .onAppear { voice = session.speaker.voiceIdentifier ?? "" }
+        .frame(width: 560, height: 760)
     }
 }

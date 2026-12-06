@@ -38,7 +38,8 @@ struct GameAnnouncerApp: App {
               let unbundled = UserDefaults(suiteName: "GameAnnouncer"),
               unbundled.string(forKey: "leagueID") != nil
         else { return }
-        for key in ["leagueID", "franchiseID", "scope", "muted", "mutedCategories", "voice", "showJerseyNumbers"] {
+        for key in ["leagueID", "franchiseID", "scope", "muted", "mutedCategories", "voice", "showJerseyNumbers",
+                    "persona", "speechRate", "speechPitch"] {
             if let value = unbundled.object(forKey: key) { defaults.set(value, forKey: key) }
         }
     }

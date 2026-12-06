@@ -301,7 +301,7 @@ final class LiveSession {
         let involvement = context?.involvement(in: event) ?? []
         let relevant = context?.isRelevant(event, scope: scope) ?? true
         let speak = relevant && !muted && !mutedCategories.contains(SpokenCategory(event.kind))
-        let text = Announcement.text(for: event, names: names)
+        let text = Announcement.text(for: event, names: names, style: speaker.style)
         log.insert(LogEntry(time: event.observedAt, event: event, text: text,
                             involvesMine: involvement.contains(where: \.isMine),
                             involvesOpponent: involvement.contains { !$0.isMine },
