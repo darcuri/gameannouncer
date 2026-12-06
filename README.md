@@ -12,7 +12,7 @@ Live fantasy football scoring for [MyFantasyLeague](https://www.myfantasyleague.
 
 ### Fantasy Games
 
-Every matchup in your league, with live scores. Select one to see both teams' starters side by side, with points broken down by scoring category ("235 Passing Yards 9.40"), the NFL score once their game has kicked off, the game clock, and who has the ball (🏈) or is in the red zone (red 🏈). Players stay in a fixed order (position, then name), so rows don't jump around as scores change. A setting adds jersey numbers.
+Every matchup in your league, with live scores. Select one to see a scoreboard card (both scores, the margin, and how many of each team's starters are live, yet to play or final), then both teams' starters side by side, with points broken down by scoring category ("235 Passing Yards 9.40"), the NFL score once their game has kicked off, and the game clock. Each player has their ESPN headshot, ringed by where their game is: a faint line before kickoff, their team's color while it's on, gold when their team has the ball, and pulsing red in the red zone (no ring once it's over). Players stay in a fixed order (position, then name), so rows don't jump around as scores change. Settings add jersey numbers and can turn headshots off, which brings back a plain row with 🏈 for the ball and red 🏈 for the red zone.
 
 Injury badges next to a name show the designation: Q, D, O, IR, SUS and so on. The name turns red if the status changes during the player's game, or if the play-by-play says they were hurt on a play and they haven't returned. Hover a badge for the details, and click a name for the latest news on that player (team defenses have none).
 
@@ -23,7 +23,7 @@ Injury badges next to a name show the designation: Q, D, O, IR, SUS and so on. T
 
 ### NFL Games
 
-Every game this week with score, clock, possession and red zone, plus which of your starters and your opponents' are playing in it.
+Every game this week with score, records, clock, TV network, possession and red zone, plus which of your starters and your opponents' are playing in it. Live games get a field strip: the ball's spot, the down and distance, the line to gain, which way the offense is going, red-zone shading and the last play. Player rows on the Fantasy Games tab show a thin version of it while their game is on.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/nfl-dark.png">
@@ -109,6 +109,7 @@ for f in /tmp/shots/*.png; do sips -Z 1600 "$f" --out "docs/screenshots/$(basena
 - **ESPN's public scoreboard and game summary endpoints:** NFL game state, play-by-play and live injury lists. These are undocumented and may change without notice.
 - **ESPN's team rosters** (`site.api.espn.com/apis/site/v2/sports/football/nfl/teams/{team}/roster`), for jersey numbers, which are more current than MFL's. Also undocumented and unofficial.
 - **ESPN's player news feed** (`site.api.espn.com/apis/fantasy/v2/games/ffl/news/players`), for the news popover. Also undocumented and unofficial.
+- **ESPN's image CDN** (`a.espncdn.com/i/headshots/nfl/players/full/<espn id>.png`, and team logos for defenses), for headshots. Loaded once per run and cached in memory.
 
 ## Privacy
 

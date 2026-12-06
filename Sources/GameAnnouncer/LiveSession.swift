@@ -75,6 +75,11 @@ final class LiveSession {
         didSet { Self.save(showJerseyNumbers, "showJerseyNumbers") }
     }
 
+    /// ESPN headshots with a game-state ring in player rows. Off brings back the plain rows.
+    var showHeadshots = isDemo || UserDefaults.standard.object(forKey: "showHeadshots") as? Bool ?? true {
+        didSet { Self.save(showHeadshots, "showHeadshots") }
+    }
+
     private static func save(_ value: Any?, _ key: String) {
         guard !isDemo else { return }
         UserDefaults.standard.set(value, forKey: key)

@@ -7,7 +7,7 @@ struct NFLGamesView: View {
 
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 12)], spacing: 12) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 12, alignment: .top)], spacing: 12) {
                 ForEach(session.games, id: \.id) { game in
                     GameCard(game: game)
                 }
@@ -35,6 +35,11 @@ private struct GameCard: View {
                 Text(game.statusText)
                     .font(.callout.monospacedDigit())
                     .foregroundStyle(game.phase == .live ? Color.green : Color.secondary)
+                if let broadcast = game.broadcast {
+                    Text(broadcast)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
                 if game.phase == .live, game.inRedZone, let team = game.possessionTeam {
                     Text("\(team.code) RED ZONE")
@@ -44,6 +49,10 @@ private struct GameCard: View {
                         .background(.red, in: Capsule())
                         .foregroundStyle(.white)
                 }
+            }
+            if game.phase == .live, game.field != nil {
+                FieldStripView(game: game, style: .full)
+                    .padding(.vertical, 2)
             }
             if !starters.mine.isEmpty {
                 PlayersLine(label: "Mine", players: starters.mine, color: .accentColor)
@@ -75,6 +84,11 @@ private struct TeamLine: View {
             Text("\(side.location) \(side.nickname)")
                 .lineLimit(1)
                 .foregroundStyle(.secondary)
+            if let record = side.record {
+                Text(record)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.tertiary)
+            }
             if hasBall {
                 Image(systemName: "football.fill")
                     .font(.caption)

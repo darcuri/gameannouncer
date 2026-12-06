@@ -78,6 +78,7 @@ enum DemoData {
         player("D42", "Okafor, Victor", "DE", "BUF", "97"),
         player("D43", "Reyes, Mateo", "QB", "PHI", "5"),
         player("D44", "Lindqvist, Erik", "LB", "DAL", "54"),
+        player("D45", "Bishop, Wade", "QB", "ARI", "1"),
     ])
 
     // MARK: Fantasy scoring
@@ -203,30 +204,61 @@ enum DemoData {
     // MARK: NFL games
 
     private static func side(_ id: String, _ code: String, _ location: String, _ nickname: String, _ score: Int) -> GameState.Side {
-        GameState.Side(espnID: id, team: NFLTeam(mfl: code), location: location, nickname: nickname, score: score)
+        let look = teamLooks[code]
+        return GameState.Side(espnID: id, team: NFLTeam(mfl: code), location: location, nickname: nickname, score: score,
+                              colorHex: look?.color, alternateColorHex: look?.alternate, record: look?.record)
     }
+
+    /// ESPN's team colors (real) and season records (made up).
+    private static let teamLooks: [String: (color: String, alternate: String, record: String)] = [
+        "BUF": ("00338d", "d50a0a", "6-1"), "MIA": ("008e97", "fc4c02", "3-4"),
+        "PHI": ("06424d", "000000", "5-2"), "DAL": ("002a5c", "b0b7bc", "4-3"),
+        "KCC": ("e31837", "ffb612", "6-1"), "DEN": ("0a2343", "fc4c02", "3-4"),
+        "SFO": ("aa0000", "b3995d", "4-3"), "SEA": ("002a5c", "69be28", "5-2"),
+        "DET": ("0076b6", "bbbbbb", "5-2"), "GBP": ("204e32", "ffb612", "4-3"),
+        "LAR": ("003594", "ffd100", "3-4"), "ARI": ("a40227", "ffffff", "4-3"),
+        "NYJ": ("115740", "ffffff", "2-5"), "NEP": ("002a5c", "c60c30", "4-3"),
+        "HOU": ("021018", "eb0028", "4-3"), "JAC": ("007487", "d7a22a", "5-2"),
+        "CIN": ("fb4f14", "000000", "4-3"), "BAL": ("29126f", "000000", "4-3"),
+        "CHI": ("0b1c3a", "e64100", "5-2"), "MIN": ("4f2683", "ffc62f", "6-1"),
+    ]
 
     static let buffaloMiami = GameState(
         id: "G1", away: side("2", "BUF", "Buffalo", "Bills", 17), home: side("15", "MIA", "Miami", "Dolphins", 10),
-        phase: .live, period: 3, clock: "4:12", possessionESPNID: "2", inRedZone: true)
+        phase: .live, period: 3, clock: "4:12", possessionESPNID: "2", inRedZone: true,
+        field: FieldSituation(yardLine: 5, down: 2, distance: 5, downDistanceText: "2nd & Goal at MIA 5", possessionText: "MIA 5",
+                              lastPlayText: "(Shotgun) T.Brooks scrambles right end pushed ob at MIA 5 for 14 yards."),
+        broadcast: "CBS")
     static let philadelphiaDallas = GameState(
         id: "G2", away: side("21", "PHI", "Philadelphia", "Eagles", 14), home: side("6", "DAL", "Dallas", "Cowboys", 17),
-        phase: .live, period: 2, clock: "1:48", possessionESPNID: "6", inRedZone: false)
+        phase: .live, period: 2, clock: "1:48", possessionESPNID: "6", inRedZone: false,
+        field: FieldSituation(yardLine: 38, down: 1, distance: 10, downDistanceText: "1st & 10 at DAL 38", possessionText: "DAL 38",
+                              lastPlayText: "M.Reyes pass short right to M.Hale to DAL 41 for 6 yards (E.Lindqvist). FUMBLES (E.Lindqvist), RECOVERED by DAL-E.Lindqvist at DAL 40. E.Lindqvist to DAL 38 for -2 yards."),
+        broadcast: "FOX")
     static let kansasCityDenver = GameState(
         id: "G3", away: side("12", "KCC", "Kansas City", "Chiefs", 27), home: side("7", "DEN", "Denver", "Broncos", 20),
-        phase: .final, period: 4, clock: "0:00", possessionESPNID: nil, inRedZone: false)
+        phase: .final, period: 4, clock: "0:00", possessionESPNID: nil, inRedZone: false, broadcast: "CBS")
     static let sanFranciscoSeattle = GameState(
         id: "G4", away: side("25", "SFO", "San Francisco", "49ers", 21), home: side("26", "SEA", "Seattle", "Seahawks", 31),
-        phase: .live, period: 4, clock: "8:31", possessionESPNID: "25", inRedZone: false)
+        phase: .live, period: 4, clock: "8:31", possessionESPNID: "25", inRedZone: false,
+        field: FieldSituation(yardLine: 38, down: 3, distance: 6, downDistanceText: "3rd & 6 at SEA 38", possessionText: "SEA 38",
+                              lastPlayText: "(Shotgun) T.Grady pass short left to J.Pierce to SEA 38 for 4 yards (K.Monroe)."),
+        broadcast: "FOX")
     static let detroitGreenBay = GameState(
         id: "G5", away: side("8", "DET", "Detroit", "Lions", 13), home: side("9", "GBP", "Green Bay", "Packers", 10),
-        phase: .halftime, period: 2, clock: "0:00", possessionESPNID: nil, inRedZone: false)
+        phase: .halftime, period: 2, clock: "0:00", possessionESPNID: nil, inRedZone: false,
+        // Stale, as ESPN leaves it at halftime: no possession, and the strip isn't drawn.
+        field: FieldSituation(yardLine: 65, down: 1, distance: 10, downDistanceText: "1st & 10 at DET 35", possessionText: "DET 35"),
+        broadcast: "CBS")
     static let ramsArizona = GameState(
         id: "G6", away: side("14", "LAR", "Los Angeles", "Rams", 3), home: side("22", "ARI", "Arizona", "Cardinals", 0),
-        phase: .live, period: 1, clock: "9:02", possessionESPNID: "22", inRedZone: true)
+        phase: .live, period: 1, clock: "9:02", possessionESPNID: "22", inRedZone: true,
+        field: FieldSituation(yardLine: 86, down: 1, distance: 10, downDistanceText: "1st & 10 at LAR 14", possessionText: "LAR 14",
+                              lastPlayText: "(Shotgun) W.Bishop pass deep right to R.Ellis to LAR 14 for 22 yards."),
+        broadcast: "FOX")
     static let jetsNewEngland = GameState(
         id: "G7", away: side("20", "NYJ", "New York", "Jets", 16), home: side("17", "NEP", "New England", "Patriots", 19),
-        phase: .final, period: 4, clock: "0:00", possessionESPNID: nil, inRedZone: false)
+        phase: .final, period: 4, clock: "0:00", possessionESPNID: nil, inRedZone: false, broadcast: "CBS")
 
     static let games: [GameState] = [
         kansasCityDenver, jetsNewEngland, buffaloMiami, philadelphiaDallas, sanFranciscoSeattle, detroitGreenBay, ramsArizona,

@@ -116,6 +116,7 @@ struct SettingsView: View {
             }
             Section("Display") {
                 Toggle("Show jersey numbers", isOn: $session.showJerseyNumbers)
+                Toggle("Show player headshots", isOn: $session.showHeadshots)
             }
         }
         .formStyle(.grouped)
