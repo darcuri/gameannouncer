@@ -209,10 +209,14 @@ private struct PlayerTable: View {
                 let player = session.player(score.id)
                 let game = player.flatMap { session.game(for: $0.team) }
                 HStack(alignment: .center, spacing: 10) {
-                    Text(player?.position ?? "")
-                        .font(.caption.bold())
-                        .foregroundStyle(.secondary)
-                        .frame(width: 30, alignment: .leading)
+                    if session.showHeadshots {
+                        AvatarColumn(player: player, game: game)
+                    } else {
+                        Text(player?.position ?? "")
+                            .font(.caption.bold())
+                            .foregroundStyle(.secondary)
+                            .frame(width: 30, alignment: .leading)
+                    }
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(spacing: 4) {
                             if let player {
@@ -220,7 +224,8 @@ private struct PlayerTable: View {
                             } else {
                                 Text("Player \(score.id)").lineLimit(1)
                             }
-                            if let player, let game, game.phase == .live, game.possessionTeam == player.team {
+                            // With headshots, the ring around the picture says this instead.
+                            if !session.showHeadshots, let player, let game, game.phase == .live, game.possessionTeam == player.team {
                                 Image(systemName: "football.fill")
                                     .font(.caption2)
                                     .foregroundStyle(game.inRedZone ? .red : .brown)
@@ -252,6 +257,45 @@ private struct PlayerTable: View {
     }
 }
 
+/// A fixed 40-point column: the ringed headshot with the jersey number, and the position
+/// below it.
+private struct AvatarColumn: View {
+    @Environment(LiveSession.self) private var session
+    @Environment(\.colorScheme) private var colorScheme
+    let player: FantasyPlayer?
+    let game: GameState?
+
+    var body: some View {
+        VStack(spacing: 3) {
+            if let player {
+                let ring = RingState.of(game: game, team: player.team)
+                PlayerAvatar(player: player, ring: ring, teamColor: teamColor(player),
+                             jersey: session.showJerseyNumbers ? player.jersey : nil)
+                    .help(ring.description.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? "")
+                    .accessibilityElement()
+                    .accessibilityLabel([player.displayName, ring.description].compactMap { $0 }.joined(separator: ", "))
+            } else {
+                Circle().fill(.quaternary).frame(width: 36, height: 36)
+            }
+            Text(player?.position ?? "")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .frame(width: 40)
+    }
+
+    /// The team's ESPN color. In dark mode a very dark one (navies, the Raiders' black) would
+    /// disappear, so it's lightened. Not swapped for the alternate color: Buffalo's is red,
+    /// which would read as the red zone.
+    private func teamColor(_ player: FantasyPlayer) -> Color? {
+        guard let side = game?.side(for: player.team), let main = side.colorHex.flatMap(RGB.init(hex:)) else { return nil }
+        guard colorScheme == .dark, main.luminance < 0.06 else { return Color(red: main.red, green: main.green, blue: main.blue) }
+        func lighten(_ c: Double) -> Double { c + (1 - c) * 0.4 }
+        return Color(red: lighten(main.red), green: lighten(main.green), blue: lighten(main.blue))
+    }
+}
+
 /// The player's name, jersey number and injury badge. The name opens recent news (or, for
 /// team defenses, which ESPN has no news for, just the injury status when there is one).
 private struct PlayerName: View {
@@ -277,7 +321,8 @@ private struct PlayerName: View {
             } else {
                 name(status)
             }
-            if session.showJerseyNumbers, let jersey = player.jersey, !jersey.isEmpty {
+            // With headshots on, the number is on the avatar's badge instead.
+            if session.showJerseyNumbers, !session.showHeadshots, let jersey = player.jersey, !jersey.isEmpty {
                 Text("#\(jersey)")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)

@@ -29,6 +29,14 @@ public struct FantasyPlayer: Sendable, Equatable, Hashable {
         return parts.count == 2 ? "\(parts[1]) \(parts[0])" : name
     }
 
+    /// "JC" for "Chase, Ja'Marr", for a headshot placeholder. Team defenses use the team code.
+    public var initials: String {
+        if isTeamDefense { return team.espnAbbreviation }
+        let parts = name.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+        let ordered = parts.count == 2 ? [parts[1], parts[0]] : name.split(separator: " ").map(String.init)
+        return String(ordered.compactMap(\.first).prefix(2)).uppercased()
+    }
+
     /// "J.Chase", the form ESPN's raw play-by-play uses.
     var abbreviatedName: String? {
         let parts = name.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
