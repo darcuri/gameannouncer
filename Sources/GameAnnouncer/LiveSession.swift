@@ -235,6 +235,7 @@ final class LiveSession {
         differ = EventDiffer()
         injuries = InjuryTracker()
         injuriesFetched = nil
+        feedHealth = Self.isDemo ? FeedHealth.demo : FeedHealth()
         log = []
         dismissBanner()
         league = nil

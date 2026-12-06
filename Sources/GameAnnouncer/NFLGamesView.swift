@@ -62,7 +62,7 @@ private struct GameCard: View {
             }
         }
         .padding(12)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 8))
+        .themedCard(cornerRadius: 8)
         .overlay {
             RoundedRectangle(cornerRadius: 8)
                 .strokeBorder(starters.mine.isEmpty ? Color.clear : Color.accentColor.opacity(0.6), lineWidth: 1.5)

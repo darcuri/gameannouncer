@@ -53,7 +53,7 @@ struct PlayRow: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .controlBackgroundColor)))
+        .themedCard(cornerRadius: 10, fill: Color(nsColor: .controlBackgroundColor))
         .overlay(RoundedRectangle(cornerRadius: 10)
             .strokeBorder(entry.involvesMine ? Color.accentColor.opacity(0.6) : Color(nsColor: .separatorColor)))
         .accessibilityElement(children: .combine)
@@ -96,8 +96,7 @@ struct PlayRow: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 8)
-            .fill(highlighted ? Color.green.opacity(0.12) : Color(nsColor: .controlBackgroundColor)))
+        .themedCard(cornerRadius: 8, fill: highlighted ? Color.green.opacity(0.12) : Color(nsColor: .controlBackgroundColor))
         .overlay(RoundedRectangle(cornerRadius: 8)
             .strokeBorder(highlighted ? Color.green.opacity(0.7) : Color(nsColor: .separatorColor)))
         .accessibilityElement(children: .combine)
