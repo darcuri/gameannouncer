@@ -2,10 +2,11 @@ import AppKit
 
 /// Development aid for README screenshots and visual checks:
 ///
-///     GameAnnouncer -demo YES -snapshotDir <folder> [-snapshotAppearance light|dark]
+///     GameAnnouncer -demo YES -snapshotDir <folder> [-snapshotAppearance light|dark] [-snapshotSettings YES]
 ///
 /// Once the first update has loaded, it sizes the window, captures each tab to
-/// `<folder>/<tab>-<appearance>.png` with `screencapture`, and quits. Capturing the real
+/// `<folder>/<tab>-<appearance>.png` with `screencapture`, and quits. `-snapshotSettings YES`
+/// also captures the Settings window to `settings-<appearance>.png`. Capturing the real
 /// window needs Screen Recording permission for whatever launched the app (e.g. Terminal).
 @MainActor
 enum Snapshots {
@@ -18,7 +19,7 @@ enum Snapshots {
         }
     }
 
-    static func runIfRequested(_ session: LiveSession) async {
+    static func runIfRequested(_ session: LiveSession, openSettings: () -> Void) async {
         guard let dir = UserDefaults.standard.string(forKey: "snapshotDir") else { return }
         let folder = URL(filePath: dir)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -33,20 +34,33 @@ enum Snapshots {
             NSApp.terminate(nil)
             return
         }
-        window.setContentSize(NSSize(width: 1180, height: 760))
+        window.setContentSize(NSSize(width: 1280, height: 760))
         window.center()
 
         for tab in RootTab.allCases {
             session.selectedTab = tab
             try? await Task.sleep(for: .seconds(1.5))
-            let path = folder.appending(path: "\(tab.rawValue)-\(appearance).png").path(percentEncoded: false)
-            let capture = Process()
-            capture.executableURL = URL(filePath: "/usr/sbin/screencapture")
-            capture.arguments = ["-x", "-o", "-l", String(window.windowNumber), path]
-            try? capture.run()
-            capture.waitUntilExit()
-            print(capture.terminationStatus == 0 ? "captured \(path)" : "screencapture failed for \(path)")
+            capture(window, to: folder.appending(path: "\(tab.rawValue)-\(appearance).png"))
+        }
+        if UserDefaults.standard.bool(forKey: "snapshotSettings") {
+            openSettings()
+            try? await Task.sleep(for: .seconds(1.5))
+            if let settings = NSApp.windows.first(where: { $0.isVisible && $0 !== window }) {
+                capture(settings, to: folder.appending(path: "settings-\(appearance).png"))
+            } else {
+                print("no Settings window to capture")
+            }
         }
         NSApp.terminate(nil)
+    }
+
+    private static func capture(_ window: NSWindow, to file: URL) {
+        let path = file.path(percentEncoded: false)
+        let capture = Process()
+        capture.executableURL = URL(filePath: "/usr/sbin/screencapture")
+        capture.arguments = ["-x", "-o", "-l", String(window.windowNumber), path]
+        try? capture.run()
+        capture.waitUntilExit()
+        print(capture.terminationStatus == 0 ? "captured \(path)" : "screencapture failed for \(path)")
     }
 }

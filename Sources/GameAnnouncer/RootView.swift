@@ -7,11 +7,27 @@ enum RootTab: String, CaseIterable {
 
 struct RootView: View {
     @Environment(LiveSession.self) private var session
+    @Environment(\.openSettings) private var openSettings
+    /// Whether the window is wide enough for the Live Calls column (with hysteresis).
+    @State private var roomForTicker = true
+
+    private var showsTicker: Bool {
+        session.showTicker && session.selectedTab != .plays && roomForTicker
+    }
 
     var body: some View {
         @Bindable var session = session
         VStack(spacing: 0) {
             if session.isConfigured {
+                if session.speaker.current != nil {
+                    NowSpeakingStrip()
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+                if let banner = session.banner {
+                    BigPlayBannerView(banner: banner)
+                        .id(banner.id)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
                 TabView(selection: $session.selectedTab) {
                     FantasyGamesView()
                         .tabItem { Text("Fantasy Games") }
@@ -24,11 +40,18 @@ struct RootView: View {
                         .tag(RootTab.plays)
                 }
                 .padding(.top, 6)
+                .modifier(TickerColumn(shown: showsTicker))
             } else {
                 LeagueSetupView()
             }
             Divider()
             StatusBar()
+        }
+        .animation(.snappy, value: session.speaker.current == nil)
+        .animation(.snappy, value: session.banner?.id)
+        .animation(.snappy, value: showsTicker)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            if width < 1140 { roomForTicker = false } else if width >= 1180 { roomForTicker = true }
         }
         .navigationTitle(session.league.map { "GameAnnouncer — \($0.name)" } ?? "GameAnnouncer")
         .navigationSubtitle(session.week.map { "Week \($0)" } ?? "")
@@ -44,6 +67,9 @@ struct RootView: View {
                     .help("Which plays are announced out loud")
                 }
                 ToolbarItem {
+                    CommentatorMenu()
+                }
+                ToolbarItem {
                     Toggle(isOn: $session.muted) {
                         Label("Mute", systemImage: session.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                     }
@@ -53,12 +79,71 @@ struct RootView: View {
                     Button { session.refreshNow() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                         .help("Refresh now (⌘R)")
                 }
+                ToolbarItem {
+                    Toggle(isOn: $session.showTicker) {
+                        Label("Live Calls", systemImage: "sidebar.right")
+                    }
+                    .help(roomForTicker || !session.showTicker
+                          ? (session.showTicker ? "Hide live calls (⌥⌘T)" : "Show live calls (⌥⌘T)")
+                          : "Live calls need a wider window")
+                }
             }
         }
         .task {
             session.start()
-            await Snapshots.runIfRequested(session)
+            await Snapshots.runIfRequested(session, openSettings: { openSettings() })
         }
+    }
+}
+
+/// Puts the Live Calls column to the right of the tabs.
+private struct TickerColumn: ViewModifier {
+    let shown: Bool
+
+    func body(content: Content) -> some View {
+        HStack(spacing: 0) {
+            content
+            if shown {
+                Divider()
+                TickerView()
+                    .frame(width: 300)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+    }
+}
+
+/// Toolbar menu showing who's calling the plays and for which games; switches commentator.
+struct CommentatorMenu: View {
+    @Environment(LiveSession.self) private var session
+
+    private var scopeLabel: String {
+        switch session.scope {
+        case .all: "All games"
+        case .myGames: "My games"
+        case .myPlayers: "My players"
+        }
+    }
+
+    var body: some View {
+        let speaker = session.speaker
+        Menu {
+            Picker("Commentator", selection: Binding(
+                get: { speaker.personaID },
+                set: { id in Persona.named(id).map(speaker.choose) }
+            )) {
+                ForEach(Persona.all) { persona in
+                    Text("\(persona.name) (\(persona.region))").tag(Optional(persona.id))
+                }
+            }
+            .pickerStyle(.inline)
+            Divider()
+            SettingsLink { Text("Fine-tune…") }
+        } label: {
+            Label("\(speaker.persona?.name ?? "Custom voice") · \(scopeLabel)", systemImage: "mic")
+                .labelStyle(.titleAndIcon)
+        }
+        .help("Commentator, and which plays are announced")
     }
 }
 
