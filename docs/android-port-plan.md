@@ -13,7 +13,7 @@ The Android port, GameDay Live (`com.motiskoventures.gameday`), added a number o
 
 Total: about 5.5–7.5 days.
 
-Skipped: a big-play announcement based on fantasy points (#10). Valuing a single play would mean fetching the league's scoring rules and scoring each ESPN play ourselves (about 3–4 days), because MFL's per-player scores lag and bundle several plays together.
+First skipped, later built: a big-play announcement based on fantasy points (#10). Valuing a single play means fetching the league's scoring rules and scoring each ESPN play ourselves, because MFL's per-player scores lag and bundle several plays together. See "Big plays" below.
 
 ## Suggested order
 
@@ -71,4 +71,10 @@ ARCHITECTURE.md said MFL live scoring updates "within about 30 seconds". In the 
 
 Built after the first six shipped (PR #5): #3 team monograms, #4 themes, #6 unread counts on tabs, #8 sound before a call, #12 Test Live Call, #20 play log filters, #21 play log cards, #23 scores only (no league), #24 Try the Demo, #25 MFL sign-in in the Keychain, #26 Settings panes, #27 keep display awake, #28 feed health.
 
-Still open: #16 several leagues at once, #17 CONFLICT tag (needs #16), #18 Best Ball. Skipped: #9, #10, #14, #19, #29.
+Still open: #16 several leagues at once, #17 CONFLICT tag (needs #16), #18 Best Ball. Skipped: #9, #14, #19, #29.
+
+## Big plays (#10)
+
+Built after the second batch. A play worth more than 5.0 fantasy points (adjustable, 1–20) to a starter in my matchup, mine or my opponent's, is called as a big play: "Big play! Ashton Jeanty, 45 yard catch from Kirk Cousins, worth 5.5 points for your Ashton Jeanty." Touchdowns add the worth to their own call, so they're announced once. Each ESPN play is read into MFL stat codes (`PlayStats`) and scored with the league's `TYPE=rules` export (`ScoringRules`, `PlayValuer`); see ARCHITECTURE.md, "Valuing a play". Settings › Announcements has the Big plays toggle and threshold, plus Presets (Everything, Scores only, My players only). The banner, sound, play log badge and filter, and unread counts all know about big plays.
+
+Checked with `gameannouncer-replay --all-starters --big-only` against MFL's later score changes: 16 of 24 estimates in the week 8 recording matched exactly, and the rest were MFL batching another play into the same update or a recording gap. In the 2026-12-06 (week 13) recording, 1 of 2 settled estimates matched; the other was 0.5 high because ESPN later cut the catch from 42 to 37 yards.
